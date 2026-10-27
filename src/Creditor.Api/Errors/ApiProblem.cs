@@ -109,6 +109,7 @@ public sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiExce
             {
                 ApiException expected => (expected.StatusCode, expected.Code, expected.Errors),
                 Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException => (409, "concurrent_update", null),
+                BadHttpRequestException { StatusCode: 413 } => (413, "attachment_too_large", null),
                 BadHttpRequestException => (400, "validation_failed", null),
                 _ => (500, "internal_error", (Dictionary<string, string[]>?)null)
             };
