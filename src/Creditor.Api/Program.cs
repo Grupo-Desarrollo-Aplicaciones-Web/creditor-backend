@@ -6,10 +6,12 @@ using Creditor.Api.Errors;
 using Creditor.Api.Security;
 using Creditor.Application.AccountsPayable;
 using Creditor.Application.Common;
+using Creditor.Application.ExchangeRates;
 using Creditor.Application.Identity;
 using Creditor.Domain.Identity;
 using Creditor.Infrastructure;
 using Creditor.Infrastructure.AccountsPayable;
+using Creditor.Infrastructure.ExchangeRates;
 using Creditor.Infrastructure.Identity;
 using Creditor.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -134,6 +136,16 @@ builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
         return new BadRequestObjectResult(ApiProblem.Create(context.HttpContext, 400, "validation_failed", fields))
         { ContentTypes = { "application/problem+json" } };
     };
+});
+builder.Services.AddMemoryCache();
+builder.Services.AddOptions<ExchangeRateOptions>().BindConfiguration(ExchangeRateOptions.SectionName)
+    .ValidateDataAnnotations().Validate(options => ExchangeRateOptions.IsValidBaseUrl(options.BaseUrl),
+        "The BCRP base URL must be its official HTTPS origin.").ValidateOnStart();
+builder.Services.AddHttpClient<IExchangeRateService, BcrpExchangeRateService>((services, client) =>
+{
+    client.BaseAddress = new Uri(services.GetRequiredService<IOptions<ExchangeRateOptions>>().Value.BaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.MaxResponseContentBufferSize = 1_048_576;
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
