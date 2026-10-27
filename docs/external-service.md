@@ -53,6 +53,8 @@ https://estadisticas.bcrp.gob.pe/estadisticas/series/api/PD04640PD/json/{start-d
 
 `today` comes from the configured business clock. `start-date` is `today - LookbackDays`; the default search interval is 30 days. The service expects one configured series and a `periods` array. It parses each period's date and single value, then selects the most recent positive numeric observation that is not in the future and does not exceed `MaxAgeDays`.
 
+The live gateway was observed appending an HTML PHP diagnostic when the request did not identify a client. Requests therefore send `User-Agent: Mozilla/5.0 (compatible; CREDITOR/0.1)` and `Accept: application/json`. JSON parsing remains strict: a body containing JSON followed by HTML is rejected as an upstream failure, not partially accepted. The provider can still return Spanish month abbreviations such as `Set` despite `/ing`; an explicit English/Spanish month mapping and a validated `DateOnly` constructor avoid machine-culture differences. A two-digit year is resolved against the current or preceding year in the bounded query interval, without depending on the operating system's calendar pivot.
+
 An observation marked `n.d.`, with invalid data, outside the search interval, or older than the freshness limit is not used. If no usable observation remains, the operation fails instead of inventing a rate or mislabelling old data as today's quote.
 
 ## Configuration and operational limits

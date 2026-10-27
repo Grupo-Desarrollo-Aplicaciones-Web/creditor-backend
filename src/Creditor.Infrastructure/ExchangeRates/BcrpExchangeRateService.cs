@@ -19,7 +19,14 @@ public sealed class BcrpExchangeRateService(
     private const string Attribution = "Source: Banco Central de Reserva del Peru (BCRPData), SBS selling exchange rate PD04640PD. Reference only.";
     private const string SourceUrl = "https://estadisticas.bcrp.gob.pe/estadisticas/series/diarias/resultados/PD04640PD/html";
     private static readonly SemaphoreSlim FetchGate = new(1, 1);
-    private static readonly CultureInfo[] DateCultures = [CultureInfo.InvariantCulture, CultureInfo.GetCultureInfo("es-PE")];
+    private static readonly Dictionary<string, int> Months = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Jan"] = 1, ["Ene"] = 1, ["Feb"] = 2, ["Mar"] = 3,
+        ["Apr"] = 4, ["Abr"] = 4, ["May"] = 5, ["Jun"] = 6,
+        ["Jul"] = 7, ["Aug"] = 8, ["Ago"] = 8,
+        ["Sep"] = 9, ["Sept"] = 9, ["Set"] = 9,
+        ["Oct"] = 10, ["Nov"] = 11, ["Dec"] = 12, ["Dic"] = 12
+    };
 
     /// <inheritdoc />
     public async Task<ExchangeRateResource> GetAsync(
@@ -74,7 +81,12 @@ public sealed class BcrpExchangeRateService(
             $"estadisticas/series/api/{SeriesCode}/json/{start:yyyy-MM-dd}/{today:yyyy-MM-dd}/ing");
         try
         {
-            using var response = await client.GetAsync(path, cancellationToken);
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            // BCRP's current gateway appends a PHP diagnostic to JSON for an absent
+            // or unrecognized agent. Identify this client using its compatible-agent form.
+            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; CREDITOR/0.1)");
+            request.Headers.Accept.ParseAdd("application/json");
+            using var response = await client.SendAsync(request, cancellationToken);
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var document = await JsonDocument.ParseAsync(stream,
@@ -90,7 +102,7 @@ public sealed class BcrpExchangeRateService(
             SourceQuote? last = null;
             foreach (var period in periods.EnumerateArray())
             {
-                if (!TryReadObservation(period, out var date, out var rate)
+                if (!TryReadObservation(period, today, out var date, out var rate)
                     || date < start || date > today || today.DayNumber - date.DayNumber > maxAgeDays
                     || (last is not null && date <= last.Date))
                     continue;
@@ -113,7 +125,7 @@ public sealed class BcrpExchangeRateService(
         }
     }
 
-    private static bool TryReadObservation(JsonElement period, out DateOnly date, out decimal rate)
+    private static bool TryReadObservation(JsonElement period, DateOnly today, out DateOnly date, out decimal rate)
     {
         date = default;
         rate = default;
@@ -123,16 +135,7 @@ public sealed class BcrpExchangeRateService(
             || values.GetArrayLength() != 1)
             return false;
 
-        var dateText = name.GetString();
-        var parsed = false;
-        foreach (var culture in DateCultures)
-        {
-            if (!DateOnly.TryParseExact(dateText, "dd.MMM.yy", culture, DateTimeStyles.None, out date))
-                continue;
-            parsed = true;
-            break;
-        }
-        if (!parsed)
+        if (!TryParseDate(name.GetString(), today, out date))
             return false;
 
         var value = values[0];
@@ -140,6 +143,31 @@ public sealed class BcrpExchangeRateService(
             ? decimal.TryParse(value.GetString(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out rate)
             : value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out rate);
         return validNumber && rate is > 0 and <= 1_000_000m;
+    }
+
+    private static bool TryParseDate(string? value, DateOnly today, out DateOnly date)
+    {
+        date = default;
+        var parts = value?.Split('.');
+        if (parts is not { Length: 3 }
+            || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var day)
+            || !Months.TryGetValue(parts[1], out var month)
+            || parts[2].Length is not (2 or 4)
+            || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var year))
+            return false;
+
+        if (parts[2].Length == 2)
+        {
+            // A query spanning at most 90 days can contain only this year or the
+            // preceding year. Resolve the two-digit year against that interval,
+            // independently of machine calendar settings or a moving year pivot.
+            if (today.Year % 100 == year) year = today.Year;
+            else if (today.Year > 1 && (today.Year - 1) % 100 == year) year = today.Year - 1;
+            else return false;
+        }
+
+        try { date = new DateOnly(year, month, day); return true; }
+        catch (ArgumentOutOfRangeException) { return false; }
     }
 
     private static string Normalize(string? currency)
