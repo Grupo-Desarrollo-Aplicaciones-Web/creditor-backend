@@ -25,6 +25,10 @@ public static class ApiProblem
         ["resource_not_found"] = ("The requested resource was not found.", "No se encontró el recurso solicitado."),
         ["duplicate_reference"] = ("This supplier already has a purchase with that reference.", "El proveedor ya tiene una compra con esa referencia."),
         ["export_limit_exceeded"] = ("Narrow the filters to export at most 10000 purchases.", "Ajusta los filtros para exportar como máximo 10000 compras."),
+        ["attachment_already_exists"] = ("A receipt or voucher is already attached to this record.", "Este registro ya tiene un comprobante o voucher adjunto."),
+        ["attachment_too_large"] = ("The attachment must not exceed 2 MiB.", "El archivo adjunto no puede superar 2 MiB."),
+        ["unsupported_attachment"] = ("Upload a PDF, PNG or JPEG with matching contents and file extension.", "Adjunta un PDF, PNG o JPEG cuyo contenido coincida con su extensión."),
+        ["attachment_storage_unavailable"] = ("The attachment storage is temporarily unavailable.", "El almacenamiento de archivos no está disponible temporalmente."),
         ["internal_error"] = ("An unexpected error occurred.", "Ocurrió un error inesperado.")
     };
 
@@ -69,6 +73,7 @@ public static class ApiProblem
                 403 => spanish ? "Acceso denegado" : "Forbidden",
                 404 => spanish ? "No encontrado" : "Not found",
                 409 => spanish ? "Conflicto" : "Conflict",
+                413 => spanish ? "Archivo demasiado grande" : "Payload too large",
                 429 => spanish ? "Demasiadas solicitudes" : "Too many requests",
                 503 => spanish ? "Servicio no disponible" : "Service unavailable",
                 _ => spanish ? "Error del servidor" : "Server error"

@@ -172,6 +172,69 @@ namespace Creditor.Api.Persistence.Migrations
                     b.ToTable("suppliers", (string)null);
                 });
 
+            modelBuilder.Entity("Creditor.Domain.Attachments.Attachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<long>("Length")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StoredName")
+                        .IsRequired()
+                        .HasMaxLength(37)
+                        .HasColumnType("character varying(37)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_attachments_payment_voucher")
+                        .HasFilter("\"PaymentId\" IS NOT NULL");
+
+                    b.HasIndex("StoredName")
+                        .IsUnique();
+
+                    b.HasIndex("BusinessId", "PurchaseId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_attachments_purchase_receipt")
+                        .HasFilter("\"PaymentId\" IS NULL");
+
+                    b.HasIndex("PurchaseId", "BusinessId");
+
+                    b.HasIndex("PaymentId", "PurchaseId", "BusinessId");
+
+                    b.ToTable("attachments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_attachments_length", "\"Length\" > 0 AND \"Length\" <= 2097152");
+
+                            t.HasCheckConstraint("ck_attachments_type", "\"ContentType\" IN ('application/pdf', 'image/png', 'image/jpeg')");
+                        });
+                });
+
             modelBuilder.Entity("Creditor.Domain.Identity.Business", b =>
                 {
                     b.Property<Guid>("Id")
@@ -430,6 +493,22 @@ namespace Creditor.Api.Persistence.Migrations
                         .HasForeignKey("BusinessId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Creditor.Domain.Attachments.Attachment", b =>
+                {
+                    b.HasOne("Creditor.Domain.AccountsPayable.Purchase", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseId", "BusinessId")
+                        .HasPrincipalKey("Id", "BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Creditor.Domain.AccountsPayable.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId", "PurchaseId", "BusinessId")
+                        .HasPrincipalKey("Id", "PurchaseId", "BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Creditor.Infrastructure.Identity.ApplicationUser", b =>

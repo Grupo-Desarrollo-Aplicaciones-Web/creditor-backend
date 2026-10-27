@@ -5,12 +5,14 @@ using System.Threading.RateLimiting;
 using Creditor.Api.Errors;
 using Creditor.Api.Security;
 using Creditor.Application.AccountsPayable;
+using Creditor.Application.Attachments;
 using Creditor.Application.Common;
 using Creditor.Application.ExchangeRates;
 using Creditor.Application.Identity;
 using Creditor.Domain.Identity;
 using Creditor.Infrastructure;
 using Creditor.Infrastructure.AccountsPayable;
+using Creditor.Infrastructure.Attachments;
 using Creditor.Infrastructure.ExchangeRates;
 using Creditor.Infrastructure.Identity;
 using Creditor.Infrastructure.Persistence;
@@ -26,9 +28,10 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
-    .AddEnvironmentVariables();
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
+builder.Configuration.AddEnvironmentVariables();
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 3_145_728);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IClock, BusinessClock>();
 builder.Services.AddHttpContextAccessor();
@@ -36,6 +39,9 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<ITokenIssuer, JwtTokenIssuer>();
 builder.Services.AddScoped<IAccountsPayableService, AccountsPayableService>();
+builder.Services.AddOptions<StorageOptions>().BindConfiguration(StorageOptions.SectionName)
+    .ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 
 builder.Services.AddDbContext<CreditorDbContext>((services, options) =>
 {
@@ -150,6 +156,7 @@ builder.Services.AddHttpClient<IExchangeRateService, BcrpExchangeRateService>((s
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
+    options.OperationFilter<SwaggerAuthorizationFilter>();
     options.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "CREDITOR API", Version = "v1",
@@ -158,8 +165,6 @@ builder.Services.AddSwaggerGen(options =>
     });
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     { Name = "Authorization", Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT", In = ParameterLocation.Header });
-    options.AddSecurityRequirement(new OpenApiSecurityRequirement
-    { [new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } }] = [] });
     var xml = Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml");
     if (File.Exists(xml)) options.IncludeXmlComments(xml);
 });
@@ -195,8 +200,11 @@ app.MapGet("/health/ready", async (CreditorDbContext db, CancellationToken cance
 {
     try
     {
-        return await db.Database.CanConnectAsync(cancellationToken)
-            ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
+        if (!await db.Database.CanConnectAsync(cancellationToken)) return Results.StatusCode(503);
+        _ = await db.Businesses.AsNoTracking().AnyAsync(cancellationToken);
+        if (db.Database.IsNpgsql() && (await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
+            return Results.StatusCode(503);
+        return Results.Ok(new { status = "ready" });
     }
     catch (Exception) when (!cancellationToken.IsCancellationRequested) { return Results.StatusCode(503); }
 }).AllowAnonymous();
