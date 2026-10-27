@@ -22,6 +22,7 @@ $configuration = @{
     Database = @{ Provider = $Provider; MigrateOnStartup = $true }
     ConnectionStrings = @{ Creditor = $connection }
     Jwt = @{ SigningKey = $signingKey }
+    Storage = @{ RootPath = (Join-Path $backendRoot 'artifacts/uploads') }
 }
 $json = $configuration | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText($configurationPath, $json, (New-Object System.Text.UTF8Encoding($false)))
