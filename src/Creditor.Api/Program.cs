@@ -4,10 +4,12 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Creditor.Api.Errors;
 using Creditor.Api.Security;
+using Creditor.Application.AccountsPayable;
 using Creditor.Application.Common;
 using Creditor.Application.Identity;
 using Creditor.Domain.Identity;
 using Creditor.Infrastructure;
+using Creditor.Infrastructure.AccountsPayable;
 using Creditor.Infrastructure.Identity;
 using Creditor.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -31,6 +33,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<ITokenIssuer, JwtTokenIssuer>();
+builder.Services.AddScoped<IAccountsPayableService, AccountsPayableService>();
 
 builder.Services.AddDbContext<CreditorDbContext>((services, options) =>
 {
