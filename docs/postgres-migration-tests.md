@@ -19,4 +19,6 @@ The runner fails if the database connection is absent or if the suite skips test
 | Treasury rollback and reapply | Older payable data survives the Treasury migration's Down/Up cycle. A Treasury rollback removes Treasury tables, so this test is confined to a disposable database with no Treasury rows. |
 | Application restart | Startup applies migrations and roles. After adding a synthetic owner, purchase, partial payment and cash opening, a new API instance authenticates the same owner and reads exact balances. |
 
-Results are saved to `artifacts/test-results/backend-postgres-migrations.trx`. On 2026-11-09 all 11 cases passed against an isolated native PostgreSQL 16.4 cluster.
+The suite also replays the deployment script on the seeded Paper House obligation (PEN 800, paid 300, balance 500), checks concurrent payments on PostgreSQL, and verifies the Andes/Marina cash example. The USD 1,000 receipt and USD 250 expense leave USD 750 cash, USD 350 for Andes and USD 400 for Marina. Replaying the expense after migration reapplication leaves those values unchanged.
+
+Results are saved to `artifacts/test-results/backend-postgres-migrations.trx`. On 2026-11-09 all 14 cases passed against an isolated native PostgreSQL 16.4 cluster.

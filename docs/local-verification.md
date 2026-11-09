@@ -1,5 +1,9 @@
 # Local backend verification
 
+## PostgreSQL migration verification, 9 November 2026
+
+All 14 [PostgreSQL migration scenarios](postgres-migration-tests.md) passed against a disposable native PostgreSQL 16.4 instance. The scenarios cover empty installations, populated historical schemas, idempotent SQL, failed migrations that preserve data, an API restart, concurrent payments and the existing demo's Paper House and Andes/Marina examples. The older entries below record the state at the time of each earlier verification.
+
 ## Treasury continuation, 2 November 2026
 
 Final verification was executed in the original backend repository on `feature/ddd-financial-core`; HEAD remains `97adac76fb84d689c538926ea8dad74ea1557e28`, with all new work uncommitted and local.

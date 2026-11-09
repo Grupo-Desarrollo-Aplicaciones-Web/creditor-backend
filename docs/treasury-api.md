@@ -1,6 +1,6 @@
 # Treasury: accounts, cash and economic ownership
 
-This vertical implements the user's expanded CREDITOR workflow in the separate .NET backend. It records manual entries; it does not connect to a bank, execute payments or integrate Vue. Product behavior sources are the sibling frontend's `docs/FINANCIAL_DEMO.md`, `src/finance/domain.js`, `src/finance/seed.js` and `tests/unit/finance.test.js`, inspected on 2 November 2026. These are product sources, not an academic scoring rubric.
+This vertical implements the user's expanded CREDITOR workflow in the separate .NET backend. The connected Vue workspace records and reads manual entries through this API. Product behavior sources are the sibling frontend's `docs/FINANCIAL_DEMO.md`, `src/finance/domain.js`, `src/finance/seed.js` and `tests/unit/finance.test.js`, inspected on 2 November 2026. These are product sources, not an academic scoring rubric.
 
 ## Concepts and rules
 
@@ -80,7 +80,7 @@ Movement POST returns 201 initially and 200 on replay. Allocation POST returns 2
 
 One EF transaction saves the account version update, movement/allocation children and command receipt. A stale writer rolls back all of them. Client-created entity UUIDs use `ValueGeneratedNever`, so EF inserts new children instead of mistaking them for stale updates. No provider or HTTP dependency enters the domain. Pure domain tests have their own project referencing only Domain.
 
-`AddTreasuryLedger` adds six tables: `treasury_parties`, `treasury_projects`, `treasury_accounts`, `treasury_movements`, `treasury_allocations`, `treasury_operations`. It does not rewrite existing payable/identity records. PostgreSQL is the target; live migration/execution remains pending because Docker is stopped. The preceding financial-bounds migration still requires its documented preflight for old records outside those bounds.
+`AddTreasuryLedger` adds six tables: `treasury_parties`, `treasury_projects`, `treasury_accounts`, `treasury_movements`, `treasury_allocations`, `treasury_operations`. It does not rewrite existing payable/identity records. PostgreSQL is the target; the [migration regression suite](postgres-migration-tests.md) exercises this schema on PostgreSQL 16. The preceding financial-bounds migration still requires its documented preflight for old records outside those bounds.
 
 ## Local start and limits
 
@@ -94,4 +94,4 @@ It uses ignored `artifacts/local/treasury-v1.db`, preserves existing configurati
 
 The repository loads full account histories to enforce cash/owner conservation, using one SQL query per aggregate snapshot. Lists, funds and project summaries currently materialize scoped records; join expansion and high-volume performance need a deliberate read/balance projection strategy before production use. No performance guarantee is claimed.
 
-Frontend integration, bank feeds, actual transfers/payments, reconciliation/import, compensating reversals, replacing classifications, and invoice/loan/promise workflows are outside this vertical. Existing `/purchases/{id}/payments` are **not automatically posted to Treasury**. A future explicit settlement/linking use case must prevent double recording; no simulated link was added. The other expanded frontend workflows remain demonstrations until corresponding backend verticals exist.
+Bank feeds, actual transfers/payments, reconciliation/import, compensating reversals, replacing classifications, and invoice/loan/promise workflows are outside this vertical. Existing `/purchases/{id}/payments` are **not automatically posted to Treasury**. A future explicit settlement/linking use case must prevent double recording; no simulated link was added. The other expanded frontend workflows remain demonstrations until corresponding backend verticals exist.

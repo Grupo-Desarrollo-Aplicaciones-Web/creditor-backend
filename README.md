@@ -117,7 +117,7 @@ See [API contracts](docs/api-contract.md), [external service and attribution](do
 
 ## Increment boundaries
 
-This backend is prepared locally. The existing Vue application still uses its TB1 adapter until the separate HTTP integration feature is implemented. No remote repository, push, release tag or deployment has been created. Loans/installments, subscriptions, password recovery/email verification and edit/delete workflows are not implemented in this increment.
+This backend is prepared locally. The Vue application provides a connected workspace for authentication, accounts payable and treasury. Configure its VITE_API_BASE_URL to use this API. Its practice demo keeps independent browser data. No remote repository, push, release tag or deployment has been created. Loans/installments, subscriptions, password recovery/email verification and edit/delete workflows are not implemented in this increment.
 
 The November increment aligns purchase/payment limits to R-02 (0.01-9,999,999.99) and purchase/due-date bounds to R-05. Its PostgreSQL migration refuses incompatible pre-existing records instead of rewriting them; see the architecture document before applying it. A fresh SQLite development database is required to obtain the new check constraints without upgrading an old SQLite file. Existing data and local credentials were not replaced.
 
