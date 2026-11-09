@@ -203,6 +203,15 @@ public sealed class PostgresMigrationTests
     }
 
     [PostgresMigrationFact]
+    public async Task PostMigrationSequentialPaymentsInsertTwoHistoryEntries()
+    {
+        await using var database = await MigrationDatabase.CreateAsync();
+        using var factory = new CreditorApiFactory(postgresConnection: database.ConnectionString);
+        using var owner = await ApiScenario.RegisterAsync(factory);
+        await ApiScenario.AssertSequentialPaymentsAsync(owner.Client);
+    }
+
+    [PostgresMigrationFact]
     public async Task PostMigrationConcurrentPaymentsPreserveTheBalanceAndHistory()
     {
         await using var database = await MigrationDatabase.CreateAsync();

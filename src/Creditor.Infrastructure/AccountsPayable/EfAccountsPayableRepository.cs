@@ -21,12 +21,8 @@ public sealed class EfAccountsPayableRepository(CreditorDbContext db) : IAccount
             .SingleOrDefaultAsync(purchase => purchase.Id == id && purchase.BusinessId == businessId, ct);
     public void Add(Supplier supplier) => db.Suppliers.Add(supplier);
     public void Add(Purchase purchase) => db.Purchases.Add(purchase);
-    public void Update(Purchase purchase)
-    {
-        // Only new children are added. Existing tracked payments remain immutable.
-        foreach (var payment in purchase.Payments)
-            if (db.Entry(payment).State == EntityState.Detached) db.Payments.Add(payment);
-    }
+    // Explicitly insert the new child before EF detects changes on the tracked purchase.
+    public void Add(Payment payment) => db.Payments.Add(payment);
 
     public async Task SaveChangesAsync(CancellationToken ct)
     {
