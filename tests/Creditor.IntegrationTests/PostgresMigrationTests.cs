@@ -179,6 +179,77 @@ public sealed class PostgresMigrationTests
         Assert.Equal(1, await db.Payments.CountAsync());
     }
 
+
+    [PostgresMigrationFact]
+    public async Task DeploymentScriptUpgradesTheSeededPaperHousePurchase()
+    {
+        await using var database = await MigrationDatabase.CreateAsync();
+        await using var db = database.Context();
+        await db.GetService<IMigrator>().MigrateAsync(WithDocuments);
+        var paperHouse = await SeedLegacyAsync(db, "PEN", hasDocuments: true, usePaperHouse: true);
+        db.ChangeTracker.Clear();
+        var sql = db.GetService<IMigrator>().GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent);
+        await database.ExecuteAsync(sql);
+        await database.ExecuteAsync(sql);
+        await AssertLatestAsync(db);
+        var purchase = await db.Purchases.Include(item => item.Payments).SingleAsync();
+        Assert.Equal(paperHouse.Id, purchase.Id);
+        Assert.Equal("F-DEMO-0042", purchase.Reference);
+        Assert.Equal(800m, purchase.Amount);
+        Assert.Equal(300m, purchase.PaidAmount);
+        Assert.Equal(500m, purchase.Balance);
+        Assert.Equal("Paper House · DEMO", (await db.Suppliers.SingleAsync()).Name);
+        Assert.Equal(purchase.Payments.Single().Id, (await db.Attachments.SingleAsync()).PaymentId);
+    }
+
+    [PostgresMigrationFact]
+    public async Task PostMigrationConcurrentPaymentsPreserveTheBalanceAndHistory()
+    {
+        await using var database = await MigrationDatabase.CreateAsync();
+        using var factory = new CreditorApiFactory(postgresConnection: database.ConnectionString);
+        using var owner = await ApiScenario.RegisterAsync(factory);
+        var (_, purchase) = await ApiScenario.CreateObligationAsync(owner.Client);
+        var id = purchase.GetProperty("id").GetGuid();
+
+        var results = await Task.WhenAll(ApiScenario.PayAsync(owner.Client, id, 70m), ApiScenario.PayAsync(owner.Client, id, 70m));
+        Assert.Single(results, response => response.StatusCode == HttpStatusCode.Created);
+        var rejected = Assert.Single(results, response => response.StatusCode != HttpStatusCode.Created);
+        Assert.Contains(rejected.StatusCode, new[] { HttpStatusCode.Conflict, HttpStatusCode.UnprocessableEntity });
+        await using var db = database.Context();
+        var loaded = await db.Purchases.Include(item => item.Payments).SingleAsync();
+        Assert.Equal(30m, loaded.Balance);
+        Assert.Single(loaded.Payments);
+    }
+
+    [PostgresMigrationFact]
+    public async Task MigratedDatabasePersistsTheAndesAndMarinaSeedAndIgnoresAReplayedExpense()
+    {
+        await using var database = await MigrationDatabase.CreateAsync();
+        using var factory = new CreditorApiFactory(postgresConnection: database.ConnectionString);
+        using var scenario = await TreasuryScenario.CreateAsync(factory);
+        await scenario.PostAsync(1000m, allocations:
+            [scenario.Line(scenario.AndesId, 600m, scenario.ProjectId), scenario.Line(scenario.MarinaId, 400m)]);
+        var expense = scenario.Request(250m, direction: "out", allocations: [scenario.Line(scenario.AndesId, 250m, scenario.ProjectId)]);
+        await ApiScenario.ReadAsync(await scenario.PostAsync(expense), HttpStatusCode.Created);
+
+        await using (var db = database.Context())
+            await db.Database.MigrateAsync();
+
+        var replay = await ApiScenario.ReadAsync(await scenario.PostAsync(expense), HttpStatusCode.OK);
+        Assert.True(replay.GetProperty("replayed").GetBoolean());
+        var account = await scenario.AccountAsync();
+        Assert.Equal(750m, account.GetProperty("balance").GetDecimal());
+        var funds = await ApiScenario.ReadAsync(await scenario.Client.GetAsync("/api/v1/treasury/funds"), HttpStatusCode.OK);
+        var position = funds.GetProperty("accounts").EnumerateArray().Single();
+        var owners = position.GetProperty("owners").EnumerateArray()
+            .ToDictionary(owner => owner.GetProperty("ownerId").GetGuid(), owner => owner.GetProperty("balance").GetDecimal());
+        Assert.Equal(350m, owners[scenario.AndesId]);
+        Assert.Equal(400m, owners[scenario.MarinaId]);
+        Assert.False(owners.ContainsKey(scenario.HolderId));
+        var history = await ApiScenario.ReadAsync(await scenario.Client.GetAsync(scenario.AccountPath + "/movements"), HttpStatusCode.OK);
+        Assert.Equal(2, history.GetProperty("totalCount").GetInt32());
+    }
+
     private static async Task AssertLatestAsync(CreditorDbContext db)
     {
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
@@ -187,15 +258,15 @@ public sealed class PostgresMigrationTests
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
-    private static async Task<Purchase> SeedLegacyAsync(CreditorDbContext db, string currency, bool hasDocuments)
+    private static async Task<Purchase> SeedLegacyAsync(CreditorDbContext db, string currency, bool hasDocuments, bool usePaperHouse = false)
     {
         var date = new DateOnly(2026, 1, 1);
         var now = new DateTimeOffset(2026, 1, 10, 12, 0, 0, TimeSpan.Zero);
         var business = new Business { Name = $"DEMO migration {currency}", CreatedAt = now };
-        var supplier = new Supplier(business.Id, "DEMO supplier", "supplier@example.com", "DEMO-TAX", null, now);
-        var purchase = new Purchase(business.Id, supplier.Id, "DEMO-0001", "Demo credit inventory",
-            currency, 100.01m, date, date.AddMonths(1), now, date.AddDays(9));
-        var payment = purchase.RecordPayment(30.25m, date.AddDays(1), "Demo partial payment", currency, now, date.AddDays(9));
+        var supplier = new Supplier(business.Id, usePaperHouse ? "Paper House · DEMO" : "DEMO supplier", "supplier@example.com", "DEMO-TAX", null, now);
+        var purchase = new Purchase(business.Id, supplier.Id, usePaperHouse ? "F-DEMO-0042" : "DEMO-0001", "Demo credit inventory",
+            currency, usePaperHouse ? 800m : 100.01m, date, date.AddMonths(1), now, date.AddDays(9));
+        var payment = purchase.RecordPayment(usePaperHouse ? 300m : 30.25m, date.AddDays(1), "Demo partial payment", currency, now, date.AddDays(9));
         db.AddRange(business, supplier, purchase);
         if (hasDocuments)
             db.Attachments.Add(new Attachment(business.Id, purchase.Id, payment.Id, "demo-voucher.pdf",
