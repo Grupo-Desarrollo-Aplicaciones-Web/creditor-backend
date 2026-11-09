@@ -1,0 +1,6 @@
+{
+  "folders": [
+    { "name": "Frontend · Vue", "path": "../creditor-web-app" },
+    { "name": "Backend · ASP.NET Core", "path": "." }
+  ]
+}
