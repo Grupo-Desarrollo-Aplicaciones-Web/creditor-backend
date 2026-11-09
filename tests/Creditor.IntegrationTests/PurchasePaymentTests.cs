@@ -6,6 +6,14 @@ namespace Creditor.IntegrationTests;
 public sealed class PurchasePaymentTests
 {
     [Fact]
+    public async Task SequentialPaymentsInsertTwoHistoryEntries()
+    {
+        using var factory = new CreditorApiFactory();
+        using var owner = await ApiScenario.RegisterAsync(factory);
+        await ApiScenario.AssertSequentialPaymentsAsync(owner.Client);
+    }
+
+    [Fact]
     public async Task PaymentUpdatesBalanceAndHistoryWithoutChangingCurrency()
     {
         using var factory = new CreditorApiFactory();

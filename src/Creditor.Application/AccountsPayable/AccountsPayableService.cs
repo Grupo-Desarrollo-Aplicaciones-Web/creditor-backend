@@ -45,7 +45,7 @@ public sealed class AccountsPayableService(IAccountsPayableRepository repository
         Payment payment;
         try { payment = purchase.RecordPayment(request.Amount, request.PaidOn, request.Note, request.Currency, clock.UtcNow, clock.Today); }
         catch (DomainValidationException exception) { throw Invalid(exception, 422); }
-        repository.Update(purchase);
+        repository.Add(payment);
         await repository.SaveChangesAsync(ct);
         return new(payment.Id, payment.BusinessId, payment.PurchaseId, payment.Amount, payment.Currency,
             payment.PaidOn, payment.Note, payment.CreatedAt);

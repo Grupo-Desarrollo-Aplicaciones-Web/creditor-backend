@@ -66,6 +66,24 @@ internal static class ApiScenario
         return (supplier, purchase);
     }
 
+    internal static async Task AssertSequentialPaymentsAsync(HttpClient client)
+    {
+        var (_, purchase) = await CreateObligationAsync(client, amount: 800m);
+        var purchaseId = purchase.GetProperty("id").GetGuid();
+        var path = $"/api/v1/purchases/{purchaseId}";
+        var first = await ReadAsync(await PayAsync(client, purchaseId, 300m), HttpStatusCode.Created);
+        var second = await ReadAsync(await PayAsync(client, purchaseId, 50m), HttpStatusCode.Created);
+        var updated = await ReadAsync(await client.GetAsync(path), HttpStatusCode.OK);
+        Assert.Equal(450m, updated.GetProperty("balance").GetDecimal());
+        Assert.Equal(350m, updated.GetProperty("paidAmount").GetDecimal());
+        var history = await ReadAsync(await client.GetAsync(path + "/payments"), HttpStatusCode.OK);
+        var amounts = history.GetProperty("items").EnumerateArray()
+            .ToDictionary(item => item.GetProperty("id").GetGuid(), item => item.GetProperty("amount").GetDecimal());
+        Assert.Equal(2, amounts.Count);
+        Assert.Equal(300m, amounts[first.GetProperty("id").GetGuid()]);
+        Assert.Equal(50m, amounts[second.GetProperty("id").GetGuid()]);
+    }
+
     internal static Task<HttpResponseMessage> PayAsync(HttpClient client, Guid purchaseId, decimal amount,
         string? currency = null, string? paidOn = null) => client.PostAsJsonAsync($"/api/v1/purchases/{purchaseId}/payments", new
         {

@@ -10,7 +10,7 @@ public interface IAccountsPayableRepository
     Task<Purchase?> FindPurchaseAsync(Guid businessId, Guid id, CancellationToken ct);
     void Add(Supplier supplier);
     void Add(Purchase purchase);
-    void Update(Purchase purchase);
+    void Add(Payment payment);
     Task SaveChangesAsync(CancellationToken ct);
 }
 
