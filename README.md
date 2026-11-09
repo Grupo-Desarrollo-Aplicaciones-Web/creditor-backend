@@ -128,3 +128,25 @@ Document checks verify size, extension, MIME and file signatures; they do not pe
 See [CONTRIBUTING.md](CONTRIBUTING.md). Features start from `develop` and are integrated locally after verification. `main` is reserved for reviewed releases.
 
 Run the [PostgreSQL migration regression suite](docs/postgres-migration-tests.md) separately to verify upgrades with synthetic data on the actual database provider.
+
+## Run Vue and the API together
+
+Clone or open this repository and `creditor-web-app` side by side. Open
+[`CREDITOR.code-workspace`](CREDITOR.code-workspace) in VS Code to see both
+projects in one window, with independent Git histories. From the backend
+directory, use PowerShell 7.4 or newer:
+
+```powershell
+./scripts/Start-Creditor.ps1
+```
+
+The launcher runs the API on port 5188 and the connected Vue app on port 5174.
+It installs frontend dependencies when Vite is missing. Use
+`-InstallDependencies` after a dependency change, or `-Check` to start both
+services, verify readiness, and stop. Logs are under
+`artifacts/workspace-logs`. Ctrl+C stops the services started by the script.
+
+The default uses the existing isolated SQLite workspace. To work with
+PostgreSQL, set `ConnectionStrings__Creditor` in your terminal and pass
+`-Database Postgres`. For disposable migration testing, use the separate
+[PostgreSQL regression suite](docs/postgres-migration-tests.md).
