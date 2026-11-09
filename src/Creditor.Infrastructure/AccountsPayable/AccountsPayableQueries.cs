@@ -1,21 +1,17 @@
-using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text;
 using Creditor.Application.AccountsPayable;
 using Creditor.Application.Common;
 using Creditor.Domain.AccountsPayable;
 using Creditor.Infrastructure.Persistence;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Creditor.Infrastructure.AccountsPayable;
 
-/// <summary>Persists business-scoped obligations and enforces aggregate payment invariants.</summary>
-public sealed class AccountsPayableService(CreditorDbContext db, ICurrentUser currentUser, IClock clock)
-    : IAccountsPayableService
+/// <summary>Projects business-scoped obligations without changing aggregates.</summary>
+public sealed class AccountsPayableQueries(CreditorDbContext db, ICurrentUser currentUser, IClock clock)
+    : IAccountsPayableQueries
 {
-    private const decimal MaximumAmount = 999999999999.99m;
     private const int MaximumExportRows = 10000;
     private static readonly string[] Statuses = ["pending", "dueSoon", "overdue", "settled"];
 
@@ -43,24 +39,7 @@ public sealed class AccountsPayableService(CreditorDbContext db, ICurrentUser cu
         return ToResource(supplier);
     }
 
-    public async Task<SupplierResource> CreateSupplierAsync(CreateSupplierRequest request, CancellationToken ct)
-    {
-        var errors = new Dictionary<string, string[]>();
-        var name = (request.Name ?? string.Empty).Trim();
-        var email = EmptyToNull(request.Email);
-        var taxId = EmptyToNull(request.TaxId);
-        var phone = EmptyToNull(request.Phone);
-        if (name.Length is < 2 or > 160) errors["name"] = ["Name must contain between 2 and 160 characters."];
-        if (email is not null && (email.Length > 254 || !new EmailAddressAttribute().IsValid(email)))
-            errors["email"] = ["Enter a valid email address of at most 254 characters."];
-        if (taxId?.Length > 32) errors["taxId"] = ["Tax identifier cannot exceed 32 characters."];
-        if (phone?.Length > 30) errors["phone"] = ["Phone cannot exceed 30 characters."];
-        ThrowValidation(errors);
-        var supplier = new Supplier(currentUser.BusinessId, name, email, taxId, phone, clock.UtcNow);
-        db.Suppliers.Add(supplier);
-        await db.SaveChangesAsync(ct);
-        return ToResource(supplier);
-    }
+
 
     public async Task<PageResource<PurchaseResource>> ListPurchasesAsync(PurchaseQuery query, CancellationToken ct)
     {
@@ -86,36 +65,7 @@ public sealed class AccountsPayableService(CreditorDbContext db, ICurrentUser cu
     public async Task<PurchaseResource> GetPurchaseAsync(Guid id, CancellationToken ct)
         => ToResource(await FindPurchaseAsync(id, tracking: false, ct));
 
-    public async Task<PurchaseResource> CreatePurchaseAsync(CreatePurchaseRequest request, CancellationToken ct)
-    {
-        var errors = new Dictionary<string, string[]>();
-        var reference = (request.Reference ?? string.Empty).Trim();
-        var description = (request.Description ?? string.Empty).Trim();
-        var currency = (request.Currency ?? string.Empty).Trim().ToUpperInvariant();
-        if (request.SupplierId == Guid.Empty) errors["supplierId"] = ["Select a supplier."];
-        if (reference.Length is < 2 or > 80) errors["reference"] = ["Reference must contain between 2 and 80 characters."];
-        if (description.Length is < 3 or > 200) errors["description"] = ["Description must contain between 3 and 200 characters."];
-        if (currency is not ("PEN" or "USD")) errors["currency"] = ["Currency must be PEN or USD."];
-        if (!ValidAmount(request.Amount)) errors["amount"] = ["Amount must be positive, have at most two decimals and not exceed 999999999999.99."];
-        if (request.PurchasedOn == default || request.PurchasedOn > clock.Today)
-            errors["purchasedOn"] = ["Purchase date must be valid and cannot be in the future."];
-        if (request.DueOn == default || request.DueOn < request.PurchasedOn)
-            errors["dueOn"] = ["Due date must be valid and cannot precede the purchase date."];
-        ThrowValidation(errors);
-        if (!await db.Suppliers.AnyAsync(supplier => supplier.Id == request.SupplierId
-                && supplier.BusinessId == currentUser.BusinessId, ct)) throw NotFound();
-        var normalizedReference = reference.ToUpperInvariant();
-        if (await db.Purchases.AnyAsync(purchase => purchase.BusinessId == currentUser.BusinessId
-                && purchase.SupplierId == request.SupplierId && purchase.NormalizedReference == normalizedReference, ct))
-            throw new ApiException("duplicate_reference", 409);
-        var purchase = new Purchase(currentUser.BusinessId, request.SupplierId, reference, description,
-            currency, request.Amount, request.PurchasedOn, request.DueOn, clock.UtcNow);
-        db.Purchases.Add(purchase);
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException exception) when (IsDuplicateReference(exception))
-        { throw new ApiException("duplicate_reference", 409); }
-        return ToResource(purchase);
-    }
+
 
     public async Task<PageResource<PaymentResource>> ListPaymentsAsync(Guid purchaseId, int page, int pageSize, CancellationToken ct)
     {
@@ -136,32 +86,26 @@ public sealed class AccountsPayableService(CreditorDbContext db, ICurrentUser cu
         return ToResource(payment);
     }
 
-    public async Task<PaymentResource> CreatePaymentAsync(Guid purchaseId, CreatePaymentRequest request, CancellationToken ct)
+
+
+    public async Task<ObligationSummaryResource> GetSummaryAsync(PurchaseQuery query, CancellationToken ct)
     {
-        var purchase = await FindPurchaseAsync(purchaseId, tracking: true, ct);
-        var errors = new Dictionary<string, string[]>();
-        if (!ValidAmount(request.Amount)) errors["amount"] = ["Amount must be positive, have at most two decimals and not exceed 999999999999.99."];
-        else if (request.Amount > purchase.Balance) errors["amount"] = ["Payment cannot exceed the remaining balance."];
-        if (request.PaidOn == default || request.PaidOn < purchase.PurchasedOn || request.PaidOn > clock.Today)
-            errors["paidOn"] = ["Payment date must be between the purchase date and today."];
-        if (request.Note?.Length > 200) errors["note"] = ["Note cannot exceed 200 characters."];
-        if (request.Currency is not null && request.Currency.Trim().ToUpperInvariant() != purchase.Currency)
-            errors["currency"] = ["Payment currency must match the purchase currency."];
-        ThrowValidation(errors, 422);
-        var payment = new Payment(currentUser.BusinessId, purchase.Id, request.Amount, purchase.Currency,
-            request.PaidOn, EmptyToNull(request.Note), clock.UtcNow);
-        purchase.RecordPayment(payment);
-        db.Payments.Add(payment);
-        try
+        // A summary spans all matching records, not just the requested list page.
+        ValidatePaging(query.Page, query.PageSize);
+        var today = clock.Today;
+        var candidates = await FilterPurchases(query).Include(purchase => purchase.Payments).ToListAsync(ct);
+        var matching = candidates.Where(purchase => string.IsNullOrWhiteSpace(query.Status)
+            || purchase.StatusOn(today) == query.Status).ToList();
+        var currencies = new[] { "PEN", "USD" }.Select(currency =>
         {
-            // A single SaveChanges writes the payment and the version update in one transaction.
-            // A stale aggregate version causes the entire save to roll back, including the payment.
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException) { throw new ApiException("concurrent_update", 409); }
-        catch (DbUpdateException exception) when (exception.InnerException is SqliteException { SqliteErrorCode: 5 or 6 })
-        { throw new ApiException("concurrent_update", 409); }
-        return ToResource(payment);
+            var purchases = matching.Where(purchase => purchase.Currency == currency).ToList();
+            return new CurrencySummaryResource(currency, purchases.Count, purchases.Count(purchase => purchase.Balance > 0),
+                purchases.Sum(purchase => purchase.Amount), purchases.Sum(purchase => purchase.PaidAmount),
+                purchases.Sum(purchase => purchase.Balance),
+                purchases.Where(purchase => purchase.StatusOn(today) == "overdue").Sum(purchase => purchase.Balance),
+                purchases.Where(purchase => purchase.StatusOn(today) == "dueSoon").Sum(purchase => purchase.Balance));
+        }).ToList();
+        return new(today, currencies);
     }
 
     public async Task<byte[]> ExportPurchasesAsync(PurchaseQuery query, CancellationToken ct)
@@ -232,14 +176,6 @@ public sealed class AccountsPayableService(CreditorDbContext db, ICurrentUser cu
             throw NotFound();
     }
 
-    private static bool IsDuplicateReference(DbUpdateException exception) => exception.InnerException switch
-    {
-        PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_purchases_supplier_reference" } => true,
-        SqliteException { SqliteExtendedErrorCode: 2067 } sqlite => sqlite.Message.Contains("NormalizedReference", StringComparison.Ordinal),
-        _ => false
-    };
-
-    private static bool ValidAmount(decimal amount) => amount > 0 && amount <= MaximumAmount && decimal.Round(amount, 2) == amount;
     private static string? EmptyToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static ApiException NotFound() => new("resource_not_found", 404);
     private static ApiException Validation(string field, string message) => new("validation_failed", 400, new() { [field] = [message] });

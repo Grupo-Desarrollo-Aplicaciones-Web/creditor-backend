@@ -2,6 +2,8 @@
 
 Base URL for local development: `http://localhost:5188`. Full schemas and response resources are available at `/swagger/v1/swagger.json`; the interactive UI is `/swagger`.
 
+For the new manual accounts, movements, economic-owner allocations and projects, see [Treasury API](treasury-api.md), under `/api/v1/treasury`. Existing purchase payments do not automatically create Treasury cash entries.
+
 ## Authentication and membership
 
 | Method | Route | Access | Result |
@@ -23,6 +25,7 @@ Auth responses contain `accessToken`, `expiresAt`, and `user` with `id`, `busine
 | GET | `/api/v1/suppliers/{id}` | Members of the same business. |
 | GET / POST | `/api/v1/purchases` | Read: members. Create: Owner/FinanceAdmin. |
 | GET | `/api/v1/purchases/{id}` | Members of the same business. |
+| GET | `/api/v1/purchases/summary` | Members of the same business; separate PEN/USD summaries. |
 | GET | `/api/v1/purchases/export` | Members of the same business; CSV. |
 | GET / POST | `/api/v1/purchases/{purchaseId}/payments` | Read: members. Create: Owner/FinanceAdmin. |
 | GET | `/api/v1/purchases/{purchaseId}/payments/{id}` | Members of the same business. |
@@ -43,7 +46,7 @@ Purchase creation example, using the actual supplier ID returned by the API:
 }
 ```
 
-Payment creation: `amount`, `paidOn`, optional `note` and optional `currency`. The payment inherits the purchase currency; a supplied currency must match. Dates use ISO `YYYY-MM-DD`; JSON amounts are decimal major currency units, not cents. Monetary values must be positive, have at most two decimals and not exceed `999999999999.99`. Purchase dates cannot be in the future; due dates cannot precede the purchase; payment dates must fall between purchase date and today.
+Payment creation: `amount`, `paidOn`, optional `note` and optional `currency`. The payment inherits the purchase currency; a supplied currency must match. Dates use ISO `YYYY-MM-DD`; JSON amounts are decimal major currency units, not cents. Monetary values must be between `0.01` and `9999999.99`, with at most two decimals. Purchase dates must be between `2000-01-01` and today's business date; due dates cannot precede the purchase or exceed `2100-12-31`; payment dates must fall between purchase date and today.
 
 Purchase resources contain `id`, `organizationId`, `supplierId`, `reference`, `description`, `currency`, `amount`, `paidAmount`, `balance`, `purchasedOn`, `dueOn`, `status`, `createdAt`. Payment resources contain `id`, `organizationId`, `purchaseId`, `amount`, `currency`, `paidOn`, `note`, `createdAt`. `organizationId` is the response representation of the authenticated business ID, never an authorization input.
 
@@ -52,6 +55,30 @@ Lists return `{ items, page, pageSize, totalCount }`. Pagination is 1-based, wit
 The purchase reference is unique within its business and supplier after trimming and case normalization. Duplicate references return 409. Overpayments and invalid payment fields return 422. A concurrent aggregate update returns 409; clients should reload before retrying. Resources from other businesses are reported as 404.
 
 The CSV export applies the same business filters, uses invariant decimal formatting and neutralizes formula-leading text. At most 10,000 matching rows are exported. The exact-decimal status filter is currently evaluated in memory over the already business-scoped candidates, which is a scaling limit for larger datasets.
+
+### Obligation summary
+
+`GET /api/v1/purchases/summary` accepts the same search, supplier, currency, status and due-date filters as the list. It summarizes **all matching purchases**, independently of the requested list page. `page` and `pageSize` are validated if supplied but do not limit summary totals. Invalid filters return 400; missing authentication returns 401. An inaccessible supplier filter produces an empty scoped result, revealing no other business's data.
+
+The response contains `asOfDate` (the business date used to determine status) and a `currencies` array in PEN/USD order. Both entries are returned, using zero for a currency with no matching records. There is no combined monetary total. Each entry has `currency`, `purchaseCount`, `outstandingCount`, `totalAmount`, `paidAmount`, `outstandingBalance`, `overdueBalance` and `dueSoonBalance`. Settled purchases contribute to total/paid amounts and purchase count, but not outstanding count or balances. With a status filter, only that status contributes to every field.
+
+For a single overdue PEN purchase of 100.00 with a recorded payment of 30.00:
+
+```json
+{
+  "asOfDate": "2026-11-02",
+  "currencies": [
+    { "currency": "PEN", "purchaseCount": 1, "outstandingCount": 1,
+      "totalAmount": 100.00, "paidAmount": 30.00, "outstandingBalance": 70.00,
+      "overdueBalance": 70.00, "dueSoonBalance": 0.00 },
+    { "currency": "USD", "purchaseCount": 0, "outstandingCount": 0,
+      "totalAmount": 0.00, "paidAmount": 0.00, "outstandingBalance": 0.00,
+      "overdueBalance": 0.00, "dueSoonBalance": 0.00 }
+  ]
+}
+```
+
+The summary shares the status filter's current in-memory aggregate/scaling limit. It is a read-only obligation view; it is not a cash-account balance, transfer ledger or bank reconciliation.
 
 ## Private receipts and vouchers
 

@@ -40,6 +40,31 @@ public sealed class ApiContractTests
     }
 
     [Fact]
+    public async Task FinancialOpenApiDescribesEnforcedLimitsAndFailureResponses()
+    {
+        using var factory = new CreditorApiFactory();
+        using var client = factory.CreateApiClient();
+        var document = await ApiScenario.ReadAsync(await client.GetAsync("/swagger/v1/swagger.json"), HttpStatusCode.OK);
+        var schemas = document.GetProperty("components").GetProperty("schemas");
+        var purchase = schemas.GetProperty("CreatePurchaseRequest");
+        Assert.Equal(9_999_999.99m, purchase.GetProperty("properties").GetProperty("amount").GetProperty("maximum").GetDecimal());
+        Assert.Equal(0.01m, purchase.GetProperty("properties").GetProperty("amount").GetProperty("multipleOf").GetDecimal());
+        Assert.Contains(purchase.GetProperty("required").EnumerateArray(), property => property.GetString() == "supplierId");
+        Assert.True(purchase.TryGetProperty("example", out _));
+        var paths = document.GetProperty("paths");
+        Assert.True(paths.TryGetProperty("/api/v1/purchases/summary", out _));
+        var summarySuccess = paths.GetProperty("/api/v1/purchases/summary").GetProperty("get")
+            .GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema");
+        Assert.EndsWith("/ObligationSummaryResource", summarySuccess.GetProperty("$ref").GetString());
+        var purchaseResponses = paths.GetProperty("/api/v1/purchases").GetProperty("post").GetProperty("responses");
+        foreach (var status in new[] { "201", "400", "401", "403", "404", "409" })
+            Assert.True(purchaseResponses.TryGetProperty(status, out _), status);
+        var paymentResponses = paths.GetProperty("/api/v1/purchases/{purchaseId}/payments").GetProperty("post").GetProperty("responses");
+        Assert.True(paymentResponses.TryGetProperty("422", out _));
+        Assert.True(paymentResponses.TryGetProperty("409", out _));
+    }
+
+    [Fact]
     public async Task ApiErrorsUseProblemDetailsAndSupportSpanish()
     {
         using var factory = new CreditorApiFactory();
