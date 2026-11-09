@@ -126,3 +126,5 @@ Document checks verify size, extension, MIME and file signatures; they do not pe
 ## Contribution workflow
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Features start from `develop` and are integrated locally after verification. `main` is reserved for reviewed releases.
+
+Run the [PostgreSQL migration regression suite](docs/postgres-migration-tests.md) separately to verify upgrades with synthetic data on the actual database provider.

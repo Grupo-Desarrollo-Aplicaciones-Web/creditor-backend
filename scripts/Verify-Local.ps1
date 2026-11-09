@@ -10,7 +10,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     dotnet test tests/Creditor.DomainTests --no-build --logger 'trx;LogFileName=backend-domain.trx' --results-directory artifacts/test-results
     if ($LASTEXITCODE -ne 0) { throw 'Domain unit tests failed.' }
-    dotnet test tests/Creditor.IntegrationTests --no-build --logger 'trx;LogFileName=backend-integration.trx' --results-directory artifacts/test-results
+    dotnet test tests/Creditor.IntegrationTests --no-build --filter 'Category!=PostgresMigrations' --logger 'trx;LogFileName=backend-integration.trx' --results-directory artifacts/test-results
     if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed.' }
     dotnet ef migrations has-pending-model-changes --project src/Creditor.Api --startup-project src/Creditor.Api --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Model and migrations are inconsistent.' }
