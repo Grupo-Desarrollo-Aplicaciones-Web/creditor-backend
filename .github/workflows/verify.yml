@@ -1,0 +1,47 @@
+name: Verify backend
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: migration_runner
+          POSTGRES_PASSWORD: ephemeral-ci-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U migration_runner -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build, verify the EF model and run unit and API tests
+        shell: pwsh
+        run: ./scripts/Verify-Local.ps1
+      - name: Exercise migrations against PostgreSQL
+        shell: pwsh
+        env:
+          CREDITOR_MIGRATION_POSTGRES: Host=127.0.0.1;Port=5432;Database=postgres;Username=migration_runner;Password=ephemeral-ci-only
+        run: ./scripts/Test-PostgresMigrations.ps1
+      - name: Save test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: creditor-backend-tests
+          path: artifacts/test-results/*.trx

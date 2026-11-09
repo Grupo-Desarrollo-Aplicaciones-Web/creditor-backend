@@ -10,10 +10,12 @@ public sealed class CreditorApiFactory : WebApplicationFactory<Program>
 {
     internal const string SigningKey = "OnlyForIsolatedIntegrationTests-0123456789-ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     private readonly bool _ownsDatabase;
+    private readonly string? _postgresConnection;
 
-    public CreditorApiFactory(string? databasePath = null)
+    public CreditorApiFactory(string? databasePath = null, string? postgresConnection = null)
     {
         _ownsDatabase = databasePath is null;
+        _postgresConnection = postgresConnection;
         DatabasePath = databasePath ?? CreateDatabasePath();
         StoragePath = Path.Combine(Path.GetDirectoryName(DatabasePath)!, Path.GetFileNameWithoutExtension(DatabasePath) + "-attachments");
     }
@@ -32,9 +34,9 @@ public sealed class CreditorApiFactory : WebApplicationFactory<Program>
     {
         var settings = new Dictionary<string, string?>
         {
-            ["Database:Provider"] = "Sqlite",
+            ["Database:Provider"] = _postgresConnection is null ? "Sqlite" : "Postgres",
             ["Database:MigrateOnStartup"] = "true",
-            ["ConnectionStrings:Creditor"] = $"Data Source={DatabasePath};Default Timeout=20;Pooling=False",
+            ["ConnectionStrings:Creditor"] = _postgresConnection ?? $"Data Source={DatabasePath};Default Timeout=20;Pooling=False",
             ["Jwt:SigningKey"] = SigningKey,
             ["Jwt:Issuer"] = "creditor-api",
             ["Jwt:Audience"] = "creditor-web-app",
