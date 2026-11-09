@@ -1,5 +1,40 @@
 # Local backend verification
 
+## Treasury continuation, 2 November 2026
+
+Final verification was executed in the original backend repository on `feature/ddd-financial-core`; HEAD remains `97adac76fb84d689c538926ea8dad74ea1557e28`, with all new work uncommitted and local.
+
+- `scripts/Verify-Local.ps1`: dependency/tool restore passed; build passed with **zero warnings and zero errors**.
+- **33 pure domain unit tests + 106 integration tests = 139 passed**, zero failed/skipped. Domain tests now have a separate project referencing only Domain. The continuation adds 30 Treasury cases to the earlier 109-case increment.
+- New coverage includes owner/holder separation, exact current cash conservation, allocation of previously unclassified amounts, spent-unassigned-cash rejection, project budgets/currency separation, request replay/conflict, actor attribution, permissions/tenant boundaries, composite foreign keys, competing spending/allocation and deterministic stale-write rollback of all children and command receipts.
+- The older-SQLite-schema test confirms startup refuses that schema while preserving an existing sentinel record. Launcher PowerShell syntax was also checked.
+- PostgreSQL model/migration check passed with no pending model differences. Idempotent SQL was generated including `AddTreasuryLedger` (six new Treasury tables); no existing database was migrated.
+- Real Kestrel smoke run against the final repository passed **32 HTTP checks** at `2026-11-02T14:02:31.634196+00:00`. A manual USD 1,000 receipt split 600/400 and a USD 250 Andes expense left account cash 750, Andes 350, Marina 400 and holder-owned funds zero. A separate PEN 80 receipt was classified without another cash entry. Replayed movements/classifications did not duplicate writes; cash and command identities survived process restart.
+- Raw evidence: `artifacts/test-results/backend-domain.trx`, `artifacts/test-results/backend-integration.trx`, `artifacts/treasury-http-smoke.json`, `artifacts/openapi.json`, `artifacts/creditor-postgresql.sql`. The earlier 109-test log is retained as `artifacts/test-results/backend-before-treasury.trx`; the 86-test baseline remains `baseline.trx`.
+- Temporary synthetic databases/storage were removed and test servers stopped. Existing configuration/credentials/development databases, frontend and fake API were not changed. No commit, push or deployment was performed.
+- **Pending:** live PostgreSQL migration and financial/concurrency flows; Docker's `dockerDesktopLinuxEngine` was not running. SQLite tests and generated SQL do not substitute for that verification. Frontend integration, bank integration and the other deferred financial workflows remain outside this vertical; see [Treasury contract and limits](treasury-api.md).
+
+## Earlier Accounts Payable increment, 2 November 2026
+
+Verification was performed in an isolated source copy before incorporation into the backend repository. The original source was initially clean on `develop` at `97adac76fb84d689c538926ea8dad74ea1557e28`; no historical commit is attributed to this run.
+
+After incorporation, `scripts/Verify-Local.ps1` was rerun successfully in the original `creditor-backend` repository: restore/tools, build, 109 tests, migration/model consistency and idempotent SQL generation all passed. Current work is on local branch `feature/ddd-financial-core`, with no new commits.
+
+- Baseline rerun: **86 passed**, zero failed/skipped.
+- Final `dotnet build Creditor.sln --no-restore`: **zero warnings, zero errors**.
+- Final `dotnet test Creditor.sln --no-build`: **109 passed**, zero failed/skipped; includes 23 additional domain/summary/contract cases.
+- PostgreSQL `has-pending-model-changes`: **no model changes since the last migration**.
+- Idempotent PostgreSQL migration script generated successfully, including `EnforceReportedFinancialBounds`.
+- Real Kestrel HTTP smoke run: **14 checks passed** at `2026-11-02T13:22:06.789832+00:00`. The process used an isolated temporary SQLite file and private temporary storage, with generated credentials/signing material. The process was stopped and its temporary data removed.
+- Actual HTTP outcomes: live/ready/OpenAPI 200, unauthenticated summary 401, registration/supplier/purchase/payment 201, duplicate reference 409, amount above the report limit 400, overpayment 422, detail/summary 200. A purchase of PEN 100 with a PEN 30 payment retained a PEN 70 balance after process restart. PEN/USD summary groups stayed separate.
+- Raw local evidence: `artifacts/test-results/baseline.trx` (86-test baseline rerun), `artifacts/test-results/backend-before-treasury.trx` (109-test original-repository run), `artifacts/http-smoke.json` (earlier 14-check smoke). The SQL/OpenAPI and named integration log now represent the latest continuation. Credentials and bearer tokens are not included.
+- Docker engine probe failed because `dockerDesktopLinuxEngine` was not running. **No live PostgreSQL migration/payment/concurrency execution is claimed.** No existing business database or local signing configuration was modified.
+- Frontend, fake API and report repositories were not edited. No push, release, deployment or new commit was performed.
+
+See [architecture](architecture.md) for the exact DDD changes and safe handling of older database records, and [AV2 traceability](av2-traceability.md) for the course statement/syllabus and unresolved delivery criteria.
+
+## Historical 27 October 2026 verification
+
 Verification date: 27 October 2026 (America/Lima). This is evidence for the local backend increment, separate from AV2 publication.
 
 ## Environment and automated verification

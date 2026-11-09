@@ -27,8 +27,9 @@ public sealed class PurchaseConfiguration : IEntityTypeConfiguration<Purchase>
     {
         builder.ToTable("purchases", table =>
         {
-            table.HasCheckConstraint("ck_purchases_amount", "CAST(\"Amount\" AS NUMERIC) > 0 AND CAST(\"Amount\" AS NUMERIC) <= 999999999999.99");
+            table.HasCheckConstraint("ck_purchases_amount", "CAST(\"Amount\" AS NUMERIC) > 0 AND CAST(\"Amount\" AS NUMERIC) <= 9999999.99");
             table.HasCheckConstraint("ck_purchases_currency", "\"Currency\" IN ('PEN', 'USD')");
+            table.HasCheckConstraint("ck_purchases_date_bounds", "\"PurchasedOn\" >= '2000-01-01' AND \"DueOn\" <= '2100-12-31'");
             table.HasCheckConstraint("ck_purchases_dates", "\"DueOn\" >= \"PurchasedOn\"");
         });
         builder.HasKey(purchase => purchase.Id);
@@ -39,6 +40,7 @@ public sealed class PurchaseConfiguration : IEntityTypeConfiguration<Purchase>
         builder.Property(purchase => purchase.Currency).HasMaxLength(3).IsRequired();
         builder.Property(purchase => purchase.Amount).HasPrecision(14, 2);
         builder.Property(purchase => purchase.Version).IsConcurrencyToken();
+        builder.Navigation(purchase => purchase.Payments).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Ignore(purchase => purchase.PaidAmount);
         builder.Ignore(purchase => purchase.Balance);
         builder.HasOne<Supplier>().WithMany()
@@ -57,7 +59,7 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
     {
         builder.ToTable("payments", table =>
         {
-            table.HasCheckConstraint("ck_payments_amount", "CAST(\"Amount\" AS NUMERIC) > 0 AND CAST(\"Amount\" AS NUMERIC) <= 999999999999.99");
+            table.HasCheckConstraint("ck_payments_amount", "CAST(\"Amount\" AS NUMERIC) > 0 AND CAST(\"Amount\" AS NUMERIC) <= 9999999.99");
             table.HasCheckConstraint("ck_payments_currency", "\"Currency\" IN ('PEN', 'USD')");
         });
         builder.HasKey(payment => payment.Id);

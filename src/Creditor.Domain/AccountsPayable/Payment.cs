@@ -5,7 +5,7 @@ public sealed class Payment
 {
     private Payment() { }
 
-    public Payment(Guid businessId, Guid purchaseId, decimal amount, string currency,
+    internal Payment(Guid businessId, Guid purchaseId, decimal amount, string currency,
         DateOnly paidOn, string? note, DateTimeOffset createdAt)
     {
         Id = Guid.NewGuid();

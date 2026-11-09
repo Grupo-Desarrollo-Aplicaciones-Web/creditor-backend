@@ -13,7 +13,14 @@ public static class DatabaseInitializer
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CreditorDbContext>();
         if (db.Database.IsSqlite())
+        {
             await db.Database.EnsureCreatedAsync(cancellationToken);
+            try { _ = await db.CashAccounts.AsNoTracking().AnyAsync(cancellationToken); }
+            catch (Microsoft.Data.Sqlite.SqliteException exception) when (exception.SqliteErrorCode == 1)
+            {
+                throw new InvalidOperationException("The SQLite schema is older than this backend. Existing data was preserved. Use scripts/Start-IsolatedTreasury.ps1 or a separate fresh development database; use PostgreSQL migrations for upgrades.", exception);
+            }
+        }
         else
             await db.Database.MigrateAsync(cancellationToken);
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();

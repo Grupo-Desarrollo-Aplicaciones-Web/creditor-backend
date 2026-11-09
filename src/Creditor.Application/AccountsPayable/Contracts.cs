@@ -18,6 +18,10 @@ public sealed record CreatePaymentRequest(decimal Amount, DateOnly PaidOn, strin
 public sealed record PaymentResource(Guid Id, Guid OrganizationId, Guid PurchaseId, decimal Amount,
     string Currency, DateOnly PaidOn, string? Note, DateTimeOffset CreatedAt);
 
+public sealed record ObligationSummaryResource(DateOnly AsOfDate, IReadOnlyList<CurrencySummaryResource> Currencies);
+public sealed record CurrencySummaryResource(string Currency, int PurchaseCount, int OutstandingCount,
+    decimal TotalAmount, decimal PaidAmount, decimal OutstandingBalance, decimal OverdueBalance, decimal DueSoonBalance);
+
 /// <summary>Business operations used by REST controllers independently of the persistence adapter.</summary>
 public interface IAccountsPayableService
 {
@@ -31,4 +35,5 @@ public interface IAccountsPayableService
     Task<PaymentResource> GetPaymentAsync(Guid purchaseId, Guid id, CancellationToken ct);
     Task<PaymentResource> CreatePaymentAsync(Guid purchaseId, CreatePaymentRequest request, CancellationToken ct);
     Task<byte[]> ExportPurchasesAsync(PurchaseQuery query, CancellationToken ct);
+    Task<ObligationSummaryResource> GetSummaryAsync(PurchaseQuery query, CancellationToken ct);
 }

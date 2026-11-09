@@ -3,12 +3,14 @@ using System.Reflection;
 using System.Text;
 using System.Threading.RateLimiting;
 using Creditor.Api.Errors;
+using Creditor.Api.Documentation;
 using Creditor.Api.Security;
 using Creditor.Application.AccountsPayable;
 using Creditor.Application.Attachments;
 using Creditor.Application.Common;
 using Creditor.Application.ExchangeRates;
 using Creditor.Application.Identity;
+using Creditor.Application.Treasury;
 using Creditor.Domain.Identity;
 using Creditor.Infrastructure;
 using Creditor.Infrastructure.AccountsPayable;
@@ -16,6 +18,7 @@ using Creditor.Infrastructure.Attachments;
 using Creditor.Infrastructure.ExchangeRates;
 using Creditor.Infrastructure.Identity;
 using Creditor.Infrastructure.Persistence;
+using Creditor.Infrastructure.Treasury;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -39,6 +42,10 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<ITokenIssuer, JwtTokenIssuer>();
 builder.Services.AddScoped<IAccountsPayableService, AccountsPayableService>();
+builder.Services.AddScoped<IAccountsPayableRepository, EfAccountsPayableRepository>();
+builder.Services.AddScoped<IAccountsPayableQueries, AccountsPayableQueries>();
+builder.Services.AddScoped<ITreasuryService, TreasuryService>();
+builder.Services.AddScoped<ITreasuryRepository, EfTreasuryRepository>();
 builder.Services.AddOptions<StorageOptions>().BindConfiguration(StorageOptions.SectionName)
     .ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddScoped<IAttachmentService, AttachmentService>();
@@ -157,6 +164,8 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.OperationFilter<SwaggerAuthorizationFilter>();
+    options.SchemaFilter<FinancialSchemaFilter>();
+    options.SchemaFilter<TreasurySchemaFilter>();
     options.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "CREDITOR API", Version = "v1",
@@ -202,6 +211,12 @@ app.MapGet("/health/ready", async (CreditorDbContext db, CancellationToken cance
     {
         if (!await db.Database.CanConnectAsync(cancellationToken)) return Results.StatusCode(503);
         _ = await db.Businesses.AsNoTracking().AnyAsync(cancellationToken);
+        _ = await db.CashAccounts.AsNoTracking().AnyAsync(cancellationToken);
+        _ = await db.CashMovements.AsNoTracking().AnyAsync(cancellationToken);
+        _ = await db.FundAllocations.AsNoTracking().AnyAsync(cancellationToken);
+        _ = await db.CashOperations.AsNoTracking().AnyAsync(cancellationToken);
+        _ = await db.TreasuryParties.AsNoTracking().AnyAsync(cancellationToken);
+        _ = await db.TreasuryProjects.AsNoTracking().AnyAsync(cancellationToken);
         if (db.Database.IsNpgsql() && (await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
             return Results.StatusCode(503);
         return Results.Ok(new { status = "ready" });
