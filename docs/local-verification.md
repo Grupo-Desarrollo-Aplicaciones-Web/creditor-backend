@@ -1,5 +1,28 @@
 # Local backend verification
 
+## AV2 integration and MySQL transition — 13 November 2026
+
+Current target: MySQL 8.4 with an independent migration assembly. PostgreSQL remains a preserved compatibility chain; the following checks were actually executed locally with synthetic records.
+
+| Check | Result | Local evidence |
+| --- | --- | --- |
+| Baseline domain | 33 passed | `artifacts/verification` domain TRX |
+| Baseline SQLite/API | 113 passed | `artifacts/verification` SQLite TRX |
+| PostgreSQL migrations | 17 passed, none skipped | `artifacts/verification/postgres-baseline.trx` |
+| General API suite with MySQL default | 113 passed, none skipped | `artifacts/verification/mysql-general_net8.0_20261113170940.trx` |
+| Final MySQL migrations, incremental upgrade and data preservation | 15 passed, none skipped | `artifacts/verification/mysql-migrations-final.trx` |
+| Scalar contract, public docs/assets and Spanish loan validation | 3 passed | `artifacts/verification/scalar-docs.trx` |
+| Connected Vue browser flows with PostgreSQL | 4 passed | `artifacts/verification/postgres-browser.xml` |
+| Connected Vue browser flows with MySQL | 4 passed | Frontend connected JUnit and coordinated verification artifacts |
+| Actual Scalar browser | Page, assets and OpenAPI HTTP 200; 31 API paths, loans visible, no runtime/request errors | `artifacts/verification/scalar-browser.json`, `scalar.png`, `scalar-loans.png` |
+
+The general suite uses an isolated MySQL database per test factory when `CREDITOR_TEST_MYSQL` is set. Explicit old-SQLite-file and SQLite restart tests remain on that file provider; the MySQL migration suite supplies independent MySQL restart coverage. Counts across environments overlap and should not be added as distinct product scenarios.
+
+Verified behavior includes successive abonos and history, overspending/concurrency rejection, filtered summaries/CSV, roles and business isolation, uploads/downloads, treasury ownership/allocation, loan persistence and monthly dates. Scalar uses the existing Swashbuckle OpenAPI document, served through a new interactive UI; JavaScript assets are local.
+
+These are local technical results, not evidence of deployment, real interviews, bank execution or live production load. The historical sections below describe earlier states and do not override this record.
+
+
 ## PostgreSQL migration verification, 9 November 2026
 
 All 14 [PostgreSQL migration scenarios](postgres-migration-tests.md) passed against a disposable native PostgreSQL 16.4 instance. The scenarios cover empty installations, populated historical schemas, idempotent SQL, failed migrations that preserve data, an API restart, concurrent payments and the existing demo's Paper House and Andes/Marina examples. The older entries below record the state at the time of each earlier verification.

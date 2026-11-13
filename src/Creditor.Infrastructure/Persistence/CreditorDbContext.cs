@@ -32,6 +32,12 @@ public sealed partial class CreditorDbContext(DbContextOptions<CreditorDbContext
         builder.ApplyConfigurationsFromAssembly(typeof(CreditorDbContext).Assembly);
         if (Database.IsMySql())
         {
+            // References are uppercased by the domain; binary comparison preserves accents
+            // consistently with PostgreSQL while still deduplicating case and whitespace.
+            builder.Entity<Creditor.Domain.AccountsPayable.Purchase>()
+                .Property(item => item.NormalizedReference).UseCollation("utf8mb4_bin");
+            builder.Entity<Creditor.Domain.Treasury.CashMovement>()
+                .Property(item => item.NormalizedReference).UseCollation("utf8mb4_bin");
             // MySQL does not support filtered indexes. A generated nullable key limits receipts
             // without preventing a separate voucher for every payment.
             var attachment = builder.Entity<Creditor.Domain.Attachments.Attachment>();

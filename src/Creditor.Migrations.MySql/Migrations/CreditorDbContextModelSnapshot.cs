@@ -99,7 +99,8 @@ namespace Creditor.Migrations.MySql.Migrations
                     b.Property<string>("NormalizedReference")
                         .IsRequired()
                         .HasMaxLength(80)
-                        .HasColumnType("varchar(80)");
+                        .HasColumnType("varchar(80)")
+                        .UseCollation("utf8mb4_bin");
 
                     b.Property<DateOnly>("PurchasedOn")
                         .HasColumnType("date");
@@ -423,7 +424,8 @@ namespace Creditor.Migrations.MySql.Migrations
                     b.Property<string>("NormalizedReference")
                         .IsRequired()
                         .HasMaxLength(80)
-                        .HasColumnType("varchar(80)");
+                        .HasColumnType("varchar(80)")
+                        .UseCollation("utf8mb4_bin");
 
                     b.Property<string>("Reference")
                         .IsRequired()

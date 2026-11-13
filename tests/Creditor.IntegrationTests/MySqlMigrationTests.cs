@@ -201,6 +201,56 @@ public sealed class MySqlMigrationTests
         Assert.Equal(1452, Assert.IsType<MySqlException>(failure.InnerException).Number);
     }
 
+
+    [MySqlMigrationFact]
+    public async Task UpgradePreservesSeededPurchasesPaymentsAndTreasuryReferences()
+    {
+        await using var database = MySqlDatabase.Create();
+        await using var db = database.Context();
+        await db.GetService<IMigrator>().MigrateAsync("20261113220305_InitialMySqlWorkspace");
+        var purchase = await SeedAsync(db);
+        var actor = Guid.NewGuid();
+        var now = new DateTimeOffset(2026, 1, 10, 12, 0, 0, TimeSpan.Zero);
+        var party = new Creditor.Domain.Treasury.Party(purchase.BusinessId, "DEMO existing holder", "person", actor, now);
+        var account = new Creditor.Domain.Treasury.CashAccount(purchase.BusinessId, "DEMO migrated account", "PEN",
+            party.Id, "cash", null, actor, now);
+        account.PostMovement(new("in", "opening", 100.01m, new DateOnly(2026, 1, 1), "CAFÉ",
+            "Synthetic opening", party.Id, [], "PEN"), Guid.NewGuid(), new string('A', 64), actor, now, new DateOnly(2026, 1, 10));
+        db.AddRange(party, account); await db.SaveChangesAsync();
+        var accountId = account.Id;
+        db.ChangeTracker.Clear();
+        await db.Database.MigrateAsync();
+        await AssertLatestAsync(db);
+        var restored = await db.Purchases.Include(item => item.Payments).SingleAsync();
+        Assert.Equal(purchase.Id, restored.Id);
+        Assert.Equal(69.76m, restored.Balance);
+        var restoredAccount = await db.CashAccounts.Include(item => item.Movements).SingleAsync();
+        Assert.Equal(accountId, restoredAccount.Id);
+        Assert.Equal(10001, restoredAccount.BalanceCents);
+        Assert.Equal("CAFÉ", Assert.Single(restoredAccount.Movements).NormalizedReference);
+    }
+
+    [MySqlMigrationFact]
+    public async Task NormalizedReferencesPreserveAccentsButDeduplicateCaseAndWhitespace()
+    {
+        await using var database = MySqlDatabase.Create();
+        using var factory = new CreditorApiFactory(mysqlConnection: database.ConnectionString);
+        using var owner = await ApiScenario.RegisterAsync(factory);
+        var supplier = await ApiScenario.CreateSupplierAsync(owner.Client);
+        var supplierId = supplier.GetProperty("id").GetGuid();
+        await ApiScenario.CreatePurchaseAsync(owner.Client, supplierId, "CAFE");
+        await ApiScenario.CreatePurchaseAsync(owner.Client, supplierId, "CAFÉ");
+        var duplicate = await owner.Client.PostAsJsonAsync("/api/v1/purchases",
+            new { supplierId, reference = " café ", description = "Duplicate normalized reference",
+                currency = "PEN", amount = 100m, purchasedOn = ApiScenario.PurchasedOn, dueOn = ApiScenario.DueOn });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        using var treasury = await TreasuryScenario.CreateAsync(factory);
+        await ApiScenario.ReadAsync(await treasury.PostAsync(treasury.Request(10m, reference: "CAFE")), HttpStatusCode.Created);
+        await ApiScenario.ReadAsync(await treasury.PostAsync(treasury.Request(10m, reference: "CAFÉ")), HttpStatusCode.Created);
+        await ApiScenario.ReadAsync(await treasury.PostAsync(treasury.Request(10m, reference: " café ")), HttpStatusCode.Conflict);
+        Assert.Equal(20m, (await treasury.AccountAsync()).GetProperty("balance").GetDecimal());
+    }
+
     private static async Task<Purchase> SeedAsync(CreditorDbContext db)
     {
         var now = new DateTimeOffset(2026, 1, 10, 12, 0, 0, TimeSpan.Zero);
