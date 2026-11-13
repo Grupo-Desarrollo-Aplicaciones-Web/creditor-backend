@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 param(
-    [ValidateSet('Sqlite', 'Postgres')][string]$Database = 'Sqlite',
+    [ValidateSet('MySql', 'Sqlite', 'Postgres')][string]$Database = 'MySql',
     [switch]$InstallDependencies,
     [switch]$Check
 )
@@ -16,8 +16,12 @@ $webUrl = 'http://127.0.0.1:5174'
 if (-not (Test-Path -LiteralPath (Join-Path $frontend 'package-lock.json'))) {
     throw 'Place creditor-web-app beside creditor-backend in the same directory.'
 }
-if ($Database -eq 'Postgres' -and [string]::IsNullOrWhiteSpace($env:ConnectionStrings__Creditor)) {
-    throw 'Set ConnectionStrings__Creditor for this terminal before using -Database Postgres.'
+$localConfig = Join-Path $backend 'src/Creditor.Api/appsettings.Local.json'
+if ($Database -ne 'Sqlite' -and [string]::IsNullOrWhiteSpace($env:ConnectionStrings__Creditor)) {
+    $localSettings = if (Test-Path -LiteralPath $localConfig) { Get-Content -LiteralPath $localConfig -Raw | ConvertFrom-Json } else { $null }
+    if ($localSettings.Database.Provider -ne $Database -or [string]::IsNullOrWhiteSpace($localSettings.ConnectionStrings.Creditor)) {
+        throw "Configure $Database in the ignored appsettings.Local.json or set ConnectionStrings__Creditor. Existing data/configuration was preserved."
+    }
 }
 $busy = Get-NetTCPConnection -State Listen -LocalPort 5174,5188 -ErrorAction SilentlyContinue
 if ($busy) {
@@ -64,10 +68,10 @@ try {
             -ArgumentList ('-NoProfile -File "{0}"' -f (Join-Path $PSScriptRoot 'Start-IsolatedTreasury.ps1'))
     } else {
         $localConfig = Join-Path $backend 'src/Creditor.Api/appsettings.Local.json'
-        if (-not (Test-Path -LiteralPath $localConfig)) { & (Join-Path $PSScriptRoot 'Initialize-Local.ps1') -Provider Postgres }
+        if (-not (Test-Path -LiteralPath $localConfig)) { & (Join-Path $PSScriptRoot 'Initialize-Local.ps1') -Provider $Database }
         $api = Start-Process @apiProcess -FilePath (Get-Command dotnet.exe).Source `
             -ArgumentList 'run --project src/Creditor.Api --launch-profile http' `
-            -Environment @{ Database__Provider = 'Postgres'; Database__MigrateOnStartup = 'true' }
+            -Environment @{ Database__Provider = $Database; Database__MigrateOnStartup = 'true' }
     }
     Wait-Http "$apiUrl/health/ready" $api 'ASP.NET Core' 90
 

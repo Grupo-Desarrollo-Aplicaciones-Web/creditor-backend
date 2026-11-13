@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Creditor.Infrastructure\Creditor.Infrastructure.csproj" />
+    <ProjectReference Include="..\Creditor.Migrations.MySql\Creditor.Migrations.MySql.csproj" />
   </ItemGroup>
 
   <ItemGroup>

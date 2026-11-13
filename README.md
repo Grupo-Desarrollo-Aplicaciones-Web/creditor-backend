@@ -1,152 +1,97 @@
 # CREDITOR Backend
 
-## Overview
+C# / ASP.NET Core 8 modular monolith for business-scoped supplier obligations, abonos, agreed loan schedules and manual treasury records. The Vue frontend lives in the sibling `creditor-web-app` repository.
 
-CREDITOR manages supplier credit purchases, outstanding obligations and payment records for small businesses. This repository contains the local AV2 backend increment in C# and ASP.NET Core, with a relational database and business-scoped HTTP endpoints.
+## Local development
 
-## Authorship
+Requirements: .NET 8 SDK, MySQL 8.4, PowerShell 7.4 and Node.js for Vue.
 
-- Author: Miguel Angel Egocheaga Suyo.
-- Git identity: `MIguelAngelES7 <95198651+MiguelAngel0107@users.noreply.github.com>`.
-- Repository: local `creditor-backend`; no remote configured.
+1. Start a local MySQL server. Docker is optional: copy `.env.example` to ignored `.env`, choose unique passwords and run `docker compose up -d mysql`.
+2. Run `./scripts/Initialize-Local.ps1 -Provider MySql` if no local configuration exists. It generates signing material without printing it and preserves existing configuration.
+3. Set the MySQL connection in ignored `src/Creditor.Api/appsettings.Local.json` or `ConnectionStrings__Creditor`. Select `Database:Provider = MySql`. A connection has the form `Server=127.0.0.1;Port=3306;Database=creditor;User ID=creditor;Password=...`.
+4. Run `./scripts/Start-Creditor.ps1` from this repository. The API uses port 5188 and Vue port 5174. Ctrl+C stops the processes launched by the script. Use `-Check` for a startup/readiness check followed by shutdown.
 
-## Run locally
+Open `http://127.0.0.1:5188/swagger` to inspect contracts. Register a business through the frontend or `POST /api/v1/auth/register`; the server has no built-in password. Passwords require 12 characters, upper/lowercase, a digit and a symbol. Public registration creates a new business Owner; only that Owner can add FinanceAdmin or Viewer members.
 
-Requirements: .NET SDK 8.0.400 or a later .NET 8 feature band, and PowerShell for the initialization script. Docker is optional for the SQLite development mode.
-
-From this repository:
-
-```powershell
-dotnet restore
-.\scripts\Start-IsolatedTreasury.ps1
-```
-
-Open **http://localhost:5188/swagger**. The launcher uses a separate `artifacts/local/treasury-v1.db` and preserves older development databases. If needed, it invokes `Initialize-Local.ps1` to create ignored configuration with a random signing key; existing configuration is preserved. It never creates a user or prints the key. Register your business through `POST /api/v1/auth/register`, then use the returned token in Swagger's **Authorize** dialog.
-
-Passwords require at least 12 characters, upper/lowercase letters, a digit and a non-alphanumeric character. Business IDs, account IDs and permissions are assigned by the server. Public registration creates a new business; an owner adds members to that business through `POST /api/v1/users`.
-
-The local HTTP profile binds only to localhost. Stop an existing instance before running another on port 5188.
+The launcher accepts `-Database Postgres` for historical-provider verification and `-Database Sqlite` for the isolated legacy demo. It does not convert existing PostgreSQL/SQLite data into MySQL, delete older databases, overwrite local credentials or deploy anything. MySQL starts as its own database.
 
 ## Implemented capabilities
 
-The separate Treasury vertical adds manual accounts, inflows/outflows and economic ownership by person/company/project. See [Treasury API and financial rules](docs/treasury-api.md). To preserve an older SQLite development file, start a separate database with `scripts/Start-IsolatedTreasury.ps1`; PostgreSQL uses the new migrations.
-
-| Capability | Behavior |
+| Capability | Implemented behavior |
 | --- | --- |
-| Identity | Registration, login, current account, hashed passwords, lockout after five failures and short-lived JWTs. |
-| Membership | Owner-managed FinanceAdmin and Viewer accounts. No public role or business selection. |
-| Suppliers | Create, list, search and retrieve within the authenticated business. |
-| Purchases | Register and retrieve obligations; paginate and filter by supplier, text, currency, status and due dates. |
-| Obligation summary | Filtered totals across all matching pages, separated by PEN/USD, with overdue and due-soon balances. |
-| Treasury | Manual bank/cash records, parties, projects, immutable movements and appended fund allocations; no overdrafts or negative owner/unassigned cash positions. |
-| Treasury retries | Business-scoped command identities and aggregate concurrency prevent duplicate cash/allocation writes; recording actor/time retained. |
-| Payments | Record and list abonos; reject invalid dates, currencies and payments exceeding the balance. |
-| Concurrency | A version token and a transactional save protect the purchase aggregate against simultaneous overpayments. |
-| Private documents | One purchase receipt and one voucher per payment; PDF/PNG/JPEG up to 2 MiB, authenticated upload/download and no public file URLs. |
-| Reporting | Filtered CSV export with invariant monetary values and spreadsheet formula protection; maximum 10,000 matching rows. |
-| External service | BCRP/SBS reference exchange rate, observation date, source attribution, caching and upstream error handling. |
-| API quality | OpenAPI/Swagger, English/Spanish errors, exact-origin CORS, health checks and authentication rate limits. |
+| Identity | Registration, login, current user, hashed passwords, lockout and expiring JWT. |
+| Membership | Owner creates FinanceAdmin and Viewer accounts in their own business. |
+| Suppliers | Create/list/search/read; contact email, tax ID and phone. |
+| Purchases | Create/list/read; text, supplier, currency, status and due-date filters. |
+| Abonos | Successive positive payments, history, remaining balance and optimistic concurrency. |
+| Summary and CSV | Same obligation filters, separate PEN/USD totals and CSV export up to 10,000 matching purchases. |
+| Documents | One purchase receipt and one voucher per payment; private PDF/PNG/JPEG up to 2 MiB. |
+| Loans | Persist principal, optional descriptive annual rate and 1–60 explicitly agreed monthly installment amounts; list, detail and next scheduled due date. |
+| Treasury | Parties, projects, accounts, manual inflows/outflows and economic-owner allocations; idempotent commands and no overdrafts. |
+| Reference rates | BCRP/SBS exchange-rate adapter with date/source, cache and error handling. |
+| API quality | OpenAPI, English/Spanish Problem Details, exact-origin CORS and readiness checks. |
 
-`Owner` and `FinanceAdmin` can register business operations. `Viewer` can read data and download existing documents. Only an owner can create members.
+Owner/FinanceAdmin can write; Viewer can read and download existing documents. Every business is derived from the validated JWT, with composite foreign keys preventing cross-business links. Payments and loan registration do not execute real bank transfers. Purchase abonos do not automatically create treasury outflows.
+
+Loans preserve the lender's agreed amounts; the rate is descriptive and is not used to calculate amortization. Installment dates are monthly from the first due date (31 January → 28/29 February → 31 March). There is no installment-payment tracking, late-fee calculation or automatic loan disbursement.
 
 ## Architecture
 
 ```text
 src/
-  Creditor.Domain/          Business entities and invariants
-  Creditor.Application/     Use-case contracts, requests and response resources
-  Creditor.Infrastructure/  EF Core, Identity, private storage and BCRP adapter
-  Creditor.Api/             Controllers, authentication, errors and composition
+  Creditor.Domain/            Entities, aggregates and value objects
+  Creditor.Application/       Use cases and persistence ports
+  Creditor.Infrastructure/    EF Core adapters, Identity, private files and BCRP
+  Creditor.Migrations.MySql/  MySQL migration chain and snapshot
+  Creditor.Api/               Controllers, composition and historical PG migrations
 tests/
-  Creditor.DomainTests/      Pure unit tests; only a Domain project reference
-  Creditor.IntegrationTests/ Full HTTP pipeline and external-adapter tests
+  Creditor.DomainTests/
+  Creditor.IntegrationTests/
 ```
 
-Project dependencies flow `Api -> Infrastructure -> Application -> Domain`. The domain does not depend on ASP.NET Core or EF Core. Features include Identity, AccountsPayable, Treasury, Attachments and ExchangeRates. Accounts Payable and Treasury use cases live in Application and depend on ports implemented by Infrastructure; Purchase owns payments and CashAccount owns its movements, allocations and command identities. See [architecture and decisions](docs/architecture.md).
+Domain has no infrastructure dependencies; Application references Domain; Infrastructure implements Application ports. API composes those layers and references the MySQL migration assembly. Purchase owns Payment; CashAccount owns movements/allocations/command receipts; Loan owns LoanInstallment. Money uses decimal values or integer cents, never floating point. Calendar dates use America/Lima and timestamps UTC.
 
-The server derives the business from validated JWT claims; it never trusts a business ID from a submitted resource. Composite foreign keys enforce business consistency. Money uses `decimal` with two fractional digits; balances and statuses are computed from purchases and their payments rather than stored separately. Business dates use `America/Lima` by default; timestamps are UTC.
+## Persistence and migrations
 
-## PostgreSQL
-
-PostgreSQL is the target relational database. SQLite is only a local development/test option and is rejected in Production.
-
-1. Copy `.env.example` to ignored `.env`, and set a unique `POSTGRES_PASSWORD`.
-2. Start Docker Desktop, then run `docker compose up -d postgres`.
-3. In ignored `src/Creditor.Api/appsettings.Local.json`, change `Database:Provider` to `Postgres` and set `ConnectionStrings:Creditor` with the local database connection and password. Keep `Database:MigrateOnStartup` true for the local session.
-4. Run `dotnet run --project src/Creditor.Api --launch-profile http` directly with the PostgreSQL configuration. The initializer applies the included PostgreSQL migrations and creates roles without seeding accounts. The isolated Treasury launcher deliberately selects SQLite instead.
-
-The Docker port is bound to `127.0.0.1`. Set `POSTGRES_PORT` if port 5432 is already occupied. PostgreSQL data lives in the named `creditor-postgres` volume; do not delete the volume to troubleshoot ordinary application errors.
-
-Generate an idempotent schema script without a running database:
+MySQL 8.4 is the active provider, using Pomelo 8.0.3 with EF Core 8. Its migration chain is independent of the preserved PostgreSQL migrations. MySQL uses backtick-delimited constraints, UTC timestamp conversion and a generated nullable receipt key instead of unsupported partial indexes. A receipt and multiple payment vouchers can coexist.
 
 ```powershell
 dotnet tool restore
-dotnet ef migrations script --idempotent --project src/Creditor.Api --startup-project src/Creditor.Api --output artifacts/creditor-postgresql.sql
+$env:Database__Provider = 'MySql'
+dotnet ef migrations has-pending-model-changes --project src/Creditor.Migrations.MySql --startup-project src/Creditor.Api
+dotnet ef migrations script --idempotent --project src/Creditor.Migrations.MySql --startup-project src/Creditor.Api --output artifacts/mysql/schema.sql
 ```
 
-SQLite uses `EnsureCreated` for a new local database, not PostgreSQL migrations. It cannot incrementally upgrade an older SQLite schema; preserve existing data and use a separate development database when changing the model. Deployment targets must use PostgreSQL migrations.
+Apply migrations to an empty MySQL database using the API with `Database:MigrateOnStartup=true` or `--migrate-only`. MySQL DDL is not transactionally rolled back as a whole: inspect and repair an interrupted initial schema before retrying; never delete a populated database to silence a migration error. PostgreSQL migrations and their regression suite remain available for compatibility. SQLite is limited to development/tests and has an explicit compatible upgrade for loan tables.
 
 ## Configuration
 
-| Setting | Purpose |
+| Setting | Meaning |
 | --- | --- |
-| `Database:Provider` | `Postgres` or local/test `Sqlite`. |
-| `ConnectionStrings:Creditor` | Connection to the selected database. |
-| `Database:MigrateOnStartup` | Apply local schema initialization; false by default. |
-| `Jwt:SigningKey` | Required secret with at least 32 characters; initializer creates 64 random bytes. |
-| `Jwt:Issuer` / `Jwt:Audience` | Validated token issuer and audience. |
-| `Jwt:ExpirationMinutes` | Access-token lifetime, default 30 minutes. |
-| `Cors:AllowedOrigins` | Exact Vue origins, default localhost/127.0.0.1 on port 5174. |
-| `Storage:RootPath` | Private directory outside `wwwroot`; use a persistent private volume for deployment. |
-| `BusinessTimeZone` | Calendar used for purchase/payment dates, default America/Lima. |
-| `ExchangeRates:*` | Official BCRP origin, cache and permitted observation age. |
+| `Database:Provider` | `MySql` (default), `Postgres`, or development/test `Sqlite`. |
+| `ConnectionStrings:Creditor` | Private connection string for the selected provider. |
+| `Database:MigrateOnStartup` | Apply migrations and initialize roles locally. |
+| `Jwt:SigningKey` | Private key, generated by local initialization. |
+| `Cors:AllowedOrigins` | Exact frontend origins; default localhost/127.0.0.1:5174. |
+| `Storage:RootPath` | Private persistent directory outside wwwroot. |
+| `BusinessTimeZone` | America/Lima by default. |
 
-Environment variables use double underscores, for example `ConnectionStrings__Creditor`. They override local JSON. `appsettings.Local.json` is loaded only in Development and is excluded from publish output. Never commit credentials or signing material. There is no built-in default password or hard-coded demo account.
+Environment variables with `__` override local JSON. Local settings, database files, secrets, uploads and verification artifacts are ignored by Git. Test fixtures create synthetic records; they are not accounts intended for production.
 
-English is the default for errors and documentation. Send `Accept-Language: es-419` for Spanish error details and validation fields. Resource property names, currency codes and error codes remain stable.
-
-## Verify
+## Verification
 
 ```powershell
-.\scripts\Verify-Local.ps1
+./scripts/Verify-Local.ps1
+# Optional: run the general HTTP suite on real MySQL instead of SQLite.
+# Set CREDITOR_TEST_MYSQL to a loopback admin connection WITHOUT Database.
+# Set CREDITOR_MIGRATION_MYSQL to the same isolated admin connection.
+./scripts/Test-MySqlMigrations.ps1
 ```
 
-This restores dependencies, builds, runs tests, checks the PostgreSQL model against migrations and generates the idempotent SQL script. It does not publish or deploy. Test logs are written under ignored `artifacts/test-results`.
+Tests generate and drop only their own `creditor_test_<guid>` databases. See [MySQL migration checks](docs/mysql-migration-tests.md), [historical PostgreSQL checks](docs/postgres-migration-tests.md), [API contracts](docs/api-contract.md), [architecture](docs/architecture.md) and [AV2 traceability](docs/av2-traceability.md).
 
-See [API contracts](docs/api-contract.md), [external service and attribution](docs/external-service.md), [test design](tests/Creditor.IntegrationTests/README.md), [local verification record](docs/local-verification.md) and [AV2 requirement traceability](docs/av2-traceability.md).
+Remaining product scope includes transfers, reconciliation, customer invoicing/collections, promises, loan installment payments, subscriptions, password recovery, edit/delete workflows and deployment. Some of these are available only in the independent Vue practice demo. BCRP and membership creation currently have API contracts without a dedicated connected frontend screen. Summary/status/treasury queries load business-scoped data in memory; large-volume performance is not certified.
 
-## Increment boundaries
+## GitFlow
 
-This backend is prepared locally. The Vue application provides a connected workspace for authentication, accounts payable and treasury. Configure its VITE_API_BASE_URL to use this API. Its practice demo keeps independent browser data. No remote repository, push, release tag or deployment has been created. Loans/installments, subscriptions, password recovery/email verification and edit/delete workflows are not implemented in this increment.
-
-The November increment aligns purchase/payment limits to R-02 (0.01-9,999,999.99) and purchase/due-date bounds to R-05. Its PostgreSQL migration refuses incompatible pre-existing records instead of rewriting them; see the architecture document before applying it. A fresh SQLite development database is required to obtain the new check constraints without upgrading an old SQLite file. Existing data and local credentials were not replaced.
-
-Document checks verify size, extension, MIME and file signatures; they do not perform antivirus scanning. File storage and database writes clean up failed operations but are not a distributed transaction. Production operations require a persistent private storage volume and coordinated backups.
-
-## Contribution workflow
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Features start from `develop` and are integrated locally after verification. `main` is reserved for reviewed releases.
-
-Run the [PostgreSQL migration regression suite](docs/postgres-migration-tests.md) separately to verify upgrades with synthetic data on the actual database provider.
-
-## Run Vue and the API together
-
-Clone or open this repository and `creditor-web-app` side by side. Open
-[`CREDITOR.code-workspace`](CREDITOR.code-workspace) in VS Code to see both
-projects in one window, with independent Git histories. From the backend
-directory, use PowerShell 7.4 or newer:
-
-```powershell
-./scripts/Start-Creditor.ps1
-```
-
-The launcher runs the API on port 5188 and the connected Vue app on port 5174.
-It installs frontend dependencies when Vite is missing. Use
-`-InstallDependencies` after a dependency change, or `-Check` to start both
-services, verify readiness, and stop. Logs are under
-`artifacts/workspace-logs`. Ctrl+C stops the services started by the script.
-
-The default uses the existing isolated SQLite workspace. To work with
-PostgreSQL, set `ConnectionStrings__Creditor` in your terminal and pass
-`-Database Postgres`. For disposable migration testing, use the separate
-[PostgreSQL regression suite](docs/postgres-migration-tests.md).
+Use feature/fix branches from develop, Conventional Commits and reviewed non-fast-forward integration. Main is reserved for releases. These changes are prepared locally with the configured user; no push or release is part of this increment. See [CONTRIBUTING.md](CONTRIBUTING.md).

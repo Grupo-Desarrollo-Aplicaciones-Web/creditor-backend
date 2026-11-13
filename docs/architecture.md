@@ -11,7 +11,7 @@ flowchart LR
     UC --> P[Repository and query ports]
     EF[EF Core adapters] -. implement .-> P
     EF --> D
-    EF --> DB[(PostgreSQL)]
+    EF --> DB[(MySQL 8.4)]
     HTTP -. composition root .-> EF
 ```
 
@@ -29,9 +29,9 @@ The design follows [Microsoft's guidance on domain, application and infrastructu
 | Reporting | Read projections over Accounts Payable. Filtered CSV and currency summaries do not own a second balance. |
 | Attachments | Private receipt/voucher metadata and storage adapter; authorization checks the referenced obligation. |
 | Exchange Rates | Anti-corruption adapter mapping BCRPData into a reference quote. It never rewrites historical purchase/payment amounts. |
-| Loans | Proposed in US-009, not implemented. Monthly frequency and TEA alone do not define a complete amortization policy. |
+| Loans | Loan aggregate owns 1–60 agreed monthly LoanInstallments. Explicit amounts are persisted; the optional annual rate is descriptive, with no calculated amortization or installment payment tracking. |
 
-The report's tentative design separates Payments logically. In the executable model, payment registration belongs to the Purchase aggregate because its invariant must be atomic: the sum of payments cannot exceed the purchase amount. Splitting those writes across independently committed contexts would weaken that rule. This decision should be reflected in the report's next architecture update; the report repository was not edited in this task.
+The report's tentative design separates Payments logically. In the executable model, payment registration belongs to the Purchase aggregate because its invariant must be atomic: the sum of payments cannot exceed the purchase amount. Splitting those writes across independently committed contexts would weaken that rule. The report must describe this actual atomic boundary rather than claim independently deployed payment services.
 
 ## Core model
 
@@ -94,7 +94,7 @@ The outcome names support the report's EventStorming discussion. This increment 
 
 Composite foreign keys preserve business consistency. Every read query is business-scoped before applying user filters. The application checks supplier membership before registering a purchase. No client-supplied organization identifier authorizes access.
 
-Summary, status filtering and status-filtered export currently materialize scoped aggregates to retain exact decimal semantics consistently across PostgreSQL and SQLite. This is an explicit scaling limit; larger datasets need a PostgreSQL projection/aggregate query, not conversion to floating-point money.
+Summary, status filtering and status-filtered export currently materialize scoped aggregates to retain exact decimal semantics consistently across MySQL, PostgreSQL and SQLite. This is an explicit scaling limit; larger datasets need provider-side projection/aggregate queries, not conversion to floating-point money.
 
 ## Migration and existing data
 
@@ -108,4 +108,4 @@ WHERE "Amount" > 9999999.99 OR "PurchasedOn" < DATE '2000-01-01'
 SELECT "Id", "Amount" FROM payments WHERE "Amount" > 9999999.99;
 ```
 
-If such records exist, the new check constraint refuses the migration. Resolve the business decision with the owner; do not erase or round existing records to force migration success. No existing database was migrated as part of this task. SQLite still uses `EnsureCreated` for a fresh development/test file and cannot upgrade an older SQLite schema.
+If such records exist, the new check constraint refuses the migration. Resolve the business decision with the owner; do not erase or round existing records to force migration success. The active MySQL provider has a separate migration assembly and schema; PostgreSQL/SQLite records are not implicitly imported. SQLite uses EnsureCreated for new files and an explicit additive loan-table upgrade for the compatible treasury schema. Older schemas are preserved and refused.

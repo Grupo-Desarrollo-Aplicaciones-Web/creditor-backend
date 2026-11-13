@@ -11,11 +11,21 @@ public sealed class CreditorApiFactory : WebApplicationFactory<Program>
     internal const string SigningKey = "OnlyForIsolatedIntegrationTests-0123456789-ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     private readonly bool _ownsDatabase;
     private readonly string? _postgresConnection;
+    private readonly string? _mysqlConnection;
+    private readonly MySqlDatabase? _ownedMySql;
 
-    public CreditorApiFactory(string? databasePath = null, string? postgresConnection = null)
+    public CreditorApiFactory(string? databasePath = null, string? postgresConnection = null, string? mysqlConnection = null, bool forceSqlite = false)
     {
         _ownsDatabase = databasePath is null;
         _postgresConnection = postgresConnection;
+        _mysqlConnection = mysqlConnection;
+        var mysqlDefault = Environment.GetEnvironmentVariable("CREDITOR_TEST_MYSQL");
+        if (!forceSqlite && databasePath is null && postgresConnection is null && mysqlConnection is null
+            && !string.IsNullOrWhiteSpace(mysqlDefault))
+        {
+            _ownedMySql = MySqlDatabase.Create(mysqlDefault);
+            _mysqlConnection = _ownedMySql.ConnectionString;
+        }
         DatabasePath = databasePath ?? CreateDatabasePath();
         StoragePath = Path.Combine(Path.GetDirectoryName(DatabasePath)!, Path.GetFileNameWithoutExtension(DatabasePath) + "-attachments");
     }
@@ -34,9 +44,9 @@ public sealed class CreditorApiFactory : WebApplicationFactory<Program>
     {
         var settings = new Dictionary<string, string?>
         {
-            ["Database:Provider"] = _postgresConnection is null ? "Sqlite" : "Postgres",
+            ["Database:Provider"] = _mysqlConnection is not null ? "MySql" : _postgresConnection is null ? "Sqlite" : "Postgres",
             ["Database:MigrateOnStartup"] = "true",
-            ["ConnectionStrings:Creditor"] = _postgresConnection ?? $"Data Source={DatabasePath};Default Timeout=20;Pooling=False",
+            ["ConnectionStrings:Creditor"] = _mysqlConnection ?? _postgresConnection ?? $"Data Source={DatabasePath};Default Timeout=20;Pooling=False",
             ["Jwt:SigningKey"] = SigningKey,
             ["Jwt:Issuer"] = "creditor-api",
             ["Jwt:Audience"] = "creditor-web-app",
@@ -62,6 +72,7 @@ public sealed class CreditorApiFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        if (disposing) _ownedMySql?.Dispose();
         if (disposing && _ownsDatabase)
             DeleteDatabase(DatabasePath);
     }

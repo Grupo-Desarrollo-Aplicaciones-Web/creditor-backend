@@ -64,7 +64,7 @@ public sealed class AttachmentService(CreditorDbContext db, ICurrentUser current
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateException exception) when (IsDuplicateAttachment(exception))
             { throw new ApiException("attachment_already_exists", 409); }
-            catch (DbUpdateException exception) when (exception.InnerException is SqliteException { SqliteErrorCode: 5 or 6 })
+            catch (DbUpdateException exception) when (MySqlErrors.IsContention(exception.InnerException) || exception.InnerException is SqliteException { SqliteErrorCode: 5 or 6 })
             { throw new ApiException("concurrent_update", 409); }
             saved = true;
             return ToResource(attachment);
@@ -170,7 +170,7 @@ public sealed class AttachmentService(CreditorDbContext db, ICurrentUser current
             => postgres.ConstraintName is "ux_attachments_purchase_receipt" or "ux_attachments_payment_voucher",
         SqliteException { SqliteExtendedErrorCode: 2067 } sqlite
             => sqlite.Message.Contains("attachments.", StringComparison.Ordinal),
-        _ => false
+        _ => MySqlErrors.IsDuplicate(exception.InnerException, "ux_attachments_purchase_receipt", "ux_attachments_payment_voucher")
     };
 
     private static AttachmentResource ToResource(Attachment attachment)

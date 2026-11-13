@@ -1,4 +1,4 @@
-param([ValidateSet('Sqlite', 'Postgres')][string]$Provider = 'Sqlite')
+param([ValidateSet('MySql', 'Sqlite', 'Postgres')][string]$Provider = 'MySql')
 $ErrorActionPreference = 'Stop'
 $backendRoot = Split-Path -Parent $PSScriptRoot
 $configurationPath = Join-Path $backendRoot 'src/Creditor.Api/appsettings.Local.json'
@@ -14,6 +14,9 @@ if ($Provider -eq 'Sqlite') {
     $dataDirectory = Join-Path $backendRoot 'artifacts/local'
     New-Item -ItemType Directory -Path $dataDirectory -Force | Out-Null
     $connection = 'Data Source=' + (Join-Path $dataDirectory 'creditor.db') + ';Default Timeout=30;Foreign Keys=True'
+} elseif ($Provider -eq 'MySql') {
+    $connection = 'Server=127.0.0.1;Port=3306;Database=creditor;User ID=creditor'
+    Write-Output 'Provide the MySQL password through ConnectionStrings__Creditor or an ignored local configuration.'
 } else {
     $connection = 'Host=localhost;Port=5432;Database=creditor;Username=creditor'
     Write-Output 'Provide the PostgreSQL password through ConnectionStrings__Creditor or an ignored local configuration.'

@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -18,6 +18,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Creditor.IntegrationTests", "tests\Creditor.IntegrationTests\Creditor.IntegrationTests.csproj", "{A09FB393-4115-4DDA-A6A9-7F6179BDC3B5}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Creditor.DomainTests", "tests\Creditor.DomainTests\Creditor.DomainTests.csproj", "{B0986696-CEFD-4EF0-879F-32D0C47D12FC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Creditor.Migrations.MySql", "src\Creditor.Migrations.MySql\Creditor.Migrations.MySql.csproj", "{4F60CC2E-3DC2-4A74-B04D-EC65015C560A}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -52,6 +54,10 @@ Global
 		{B0986696-CEFD-4EF0-879F-32D0C47D12FC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B0986696-CEFD-4EF0-879F-32D0C47D12FC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B0986696-CEFD-4EF0-879F-32D0C47D12FC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4F60CC2E-3DC2-4A74-B04D-EC65015C560A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4F60CC2E-3DC2-4A74-B04D-EC65015C560A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4F60CC2E-3DC2-4A74-B04D-EC65015C560A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4F60CC2E-3DC2-4A74-B04D-EC65015C560A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{2B90EDE9-F873-4941-B261-75682A4F3570} = {E5F67888-3D85-4F18-A3DC-16716CD289DE}
@@ -60,5 +66,6 @@ Global
 		{0B232FE8-5FCE-4E86-9B9D-FFC6CDEBD3AA} = {E5F67888-3D85-4F18-A3DC-16716CD289DE}
 		{A09FB393-4115-4DDA-A6A9-7F6179BDC3B5} = {525A739F-E74E-4285-AEFE-670EC83F90EA}
 		{B0986696-CEFD-4EF0-879F-32D0C47D12FC} = {525A739F-E74E-4285-AEFE-670EC83F90EA}
+		{4F60CC2E-3DC2-4A74-B04D-EC65015C560A} = {E5F67888-3D85-4F18-A3DC-16716CD289DE}
 	EndGlobalSection
 EndGlobal

@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Creditor.Infrastructure.Persistence;
 
-/// <summary>Applies PostgreSQL migrations or creates the isolated local SQLite schema.</summary>
+/// <summary>Applies provider-specific relational migrations or the isolated SQLite schema.</summary>
 public static class DatabaseInitializer
 {
     public static async Task InitializeAsync(IServiceProvider services, CancellationToken cancellationToken = default)
