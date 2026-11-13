@@ -33,3 +33,7 @@ Fixtures explicitly identify demo data. No migration seeds shared passwords or l
 MySQL DDL can commit independently of an EF transaction. A failed first migration can leave a partial schema without its history entry; back up and inspect before repair. The verified reapplication is a completed migration chain and a completed idempotent script. It is not a claim of atomic rollback for arbitrary interrupted DDL.
 
 The generated schema is written to ignored `artifacts/mysql/schema.sql`. Test results are local TRX artifacts; GitHub Actions configuration is prepared but no remote run is implied.
+
+## Reference comparison
+
+The incremental `PreserveNormalizedReferenceAccents` migration explicitly sets `utf8mb4_bin` on Purchase/CashMovement normalized references. Domain normalization still rejects case/whitespace duplicates, while `CAFE` and `CAFÉ` remain distinct as with the earlier PostgreSQL model. Tests cover upgrading the initial MySQL schema with existing payments and treasury records, and both kinds of reference through the API. Downgrading to an accent-insensitive collation can fail when both spellings already exist; no automatic data rewrite is performed.
