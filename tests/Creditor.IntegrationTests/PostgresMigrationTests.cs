@@ -48,6 +48,7 @@ public sealed class PostgresMigrationTests
     [InlineData(Initial, false)]
     [InlineData(WithDocuments, true)]
     [InlineData(WithBounds, true)]
+    [InlineData(WithTreasury, true)]
     public async Task UpgradesEveryHistoricalVersionWithSeededPurchasesAndPayments(string start, bool hasDocuments)
     {
         await using var database = await MigrationDatabase.CreateAsync();
@@ -179,6 +180,29 @@ public sealed class PostgresMigrationTests
         Assert.Equal(1, await db.Payments.CountAsync());
     }
 
+
+    [PostgresMigrationFact]
+    public async Task LoanScheduleSurvivesReapplyingMigrationsAndApiRestart()
+    {
+        await using var database = await MigrationDatabase.CreateAsync();
+        const string email = "demo-loan-owner@example.com";
+        Guid id;
+        using (var first = new CreditorApiFactory(postgresConnection: database.ConnectionString))
+        using (var owner = await ApiScenario.RegisterAsync(first, email))
+        {
+            var loan = await LoanApiTests.RegisterDemoAsync(owner.Client);
+            id = loan.GetProperty("loan").GetProperty("id").GetGuid();
+        }
+        await using (var db = database.Context())
+        {
+            var sql = db.GetService<IMigrator>().GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent);
+            await database.ExecuteAsync(sql);
+            await AssertLatestAsync(db);
+        }
+        using var restarted = new CreditorApiFactory(postgresConnection: database.ConnectionString);
+        using var client = await LoanApiTests.LoginAsync(restarted, email);
+        await LoanApiTests.AssertDemoLoanAsync(client, id);
+    }
 
     [PostgresMigrationFact]
     public async Task DeploymentScriptUpgradesTheSeededPaperHousePurchase()

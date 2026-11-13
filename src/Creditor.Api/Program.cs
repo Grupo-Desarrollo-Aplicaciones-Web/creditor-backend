@@ -10,6 +10,7 @@ using Creditor.Application.Attachments;
 using Creditor.Application.Common;
 using Creditor.Application.ExchangeRates;
 using Creditor.Application.Identity;
+using Creditor.Application.Loans;
 using Creditor.Application.Treasury;
 using Creditor.Domain.Identity;
 using Creditor.Infrastructure;
@@ -17,6 +18,7 @@ using Creditor.Infrastructure.AccountsPayable;
 using Creditor.Infrastructure.Attachments;
 using Creditor.Infrastructure.ExchangeRates;
 using Creditor.Infrastructure.Identity;
+using Creditor.Infrastructure.Loans;
 using Creditor.Infrastructure.Persistence;
 using Creditor.Infrastructure.Treasury;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -46,6 +48,8 @@ builder.Services.AddScoped<IAccountsPayableRepository, EfAccountsPayableReposito
 builder.Services.AddScoped<IAccountsPayableQueries, AccountsPayableQueries>();
 builder.Services.AddScoped<ITreasuryService, TreasuryService>();
 builder.Services.AddScoped<ITreasuryRepository, EfTreasuryRepository>();
+builder.Services.AddScoped<ILoanRepository, EfLoanRepository>();
+builder.Services.AddScoped<LoanService>();
 builder.Services.AddOptions<StorageOptions>().BindConfiguration(StorageOptions.SectionName)
     .ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddScoped<IAttachmentService, AttachmentService>();
@@ -217,6 +221,8 @@ app.MapGet("/health/ready", async (CreditorDbContext db, CancellationToken cance
         _ = await db.CashOperations.AsNoTracking().AnyAsync(cancellationToken);
         _ = await db.TreasuryParties.AsNoTracking().AnyAsync(cancellationToken);
         _ = await db.TreasuryProjects.AsNoTracking().AnyAsync(cancellationToken);
+        _ = await db.Loans.AsNoTracking().AnyAsync(cancellationToken);
+        _ = await db.LoanInstallments.AsNoTracking().AnyAsync(cancellationToken);
         if (db.Database.IsNpgsql() && (await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
             return Results.StatusCode(503);
         return Results.Ok(new { status = "ready" });
