@@ -21,7 +21,7 @@ foreach ($name in $settings.Keys) {
 Push-Location $backendRoot
 try {
     Write-Output 'Using isolated treasury-v1.db; existing development databases and credentials are preserved.'
-    Write-Output 'Register a new test business in Swagger at http://localhost:5188/swagger. This does not connect to a bank.'
+    Write-Output 'Register a new test business in Scalar at http://localhost:5188/scalar/v1. This does not connect to a bank.'
     dotnet run --project src/Creditor.Api --launch-profile http
     if ($LASTEXITCODE -ne 0) { throw 'The isolated development API exited with an error.' }
 } finally {

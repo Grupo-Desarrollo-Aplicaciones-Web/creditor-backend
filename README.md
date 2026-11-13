@@ -11,7 +11,7 @@ Requirements: .NET 8 SDK, MySQL 8.4, PowerShell 7.4 and Node.js for Vue.
 3. Set the MySQL connection in ignored `src/Creditor.Api/appsettings.Local.json` or `ConnectionStrings__Creditor`. Select `Database:Provider = MySql`. A connection has the form `Server=127.0.0.1;Port=3306;Database=creditor;User ID=creditor;Password=...`.
 4. Run `./scripts/Start-Creditor.ps1` from this repository. The API uses port 5188 and Vue port 5174. Ctrl+C stops the processes launched by the script. Use `-Check` for a startup/readiness check followed by shutdown.
 
-Open `http://127.0.0.1:5188/swagger` to inspect contracts. Register a business through the frontend or `POST /api/v1/auth/register`; the server has no built-in password. Passwords require 12 characters, upper/lowercase, a digit and a symbol. Public registration creates a new business Owner; only that Owner can add FinanceAdmin or Viewer members.
+Open `http://127.0.0.1:5188/scalar/v1` to inspect contracts. Register a business through the frontend or `POST /api/v1/auth/register`; the server has no built-in password. Passwords require 12 characters, upper/lowercase, a digit and a symbol. Public registration creates a new business Owner; only that Owner can add FinanceAdmin or Viewer members.
 
 The launcher accepts `-Database Postgres` for historical-provider verification and `-Database Sqlite` for the isolated legacy demo. It does not convert existing PostgreSQL/SQLite data into MySQL, delete older databases, overwrite local credentials or deploy anything. MySQL starts as its own database.
 
@@ -29,7 +29,7 @@ The launcher accepts `-Database Postgres` for historical-provider verification a
 | Loans | Persist principal, optional descriptive annual rate and 1–60 explicitly agreed monthly installment amounts; list, detail and next scheduled due date. |
 | Treasury | Parties, projects, accounts, manual inflows/outflows and economic-owner allocations; idempotent commands and no overdrafts. |
 | Reference rates | BCRP/SBS exchange-rate adapter with date/source, cache and error handling. |
-| API quality | OpenAPI, English/Spanish Problem Details, exact-origin CORS and readiness checks. |
+| API quality | Scalar with OpenAPI, English/Spanish Problem Details, exact-origin CORS and readiness checks. |
 
 Owner/FinanceAdmin can write; Viewer can read and download existing documents. Every business is derived from the validated JWT, with composite foreign keys preventing cross-business links. Payments and loan registration do not execute real bank transfers. Purchase abonos do not automatically create treasury outflows.
 

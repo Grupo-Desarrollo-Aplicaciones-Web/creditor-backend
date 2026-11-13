@@ -36,6 +36,12 @@ public static class ApiProblem
 
     private static readonly Dictionary<string, string> SpanishFields = new()
     {
+        ["Enter a loan name between 2 and 120 characters."] = "Ingresa un nombre del préstamo entre 2 y 120 caracteres.",
+        ["Enter a rate from 0 to 100 with at most two decimal places."] = "Ingresa una tasa entre 0 y 100 con un máximo de dos decimales.",
+        ["Enter between 1 and 60 monthly installments."] = "Ingresa entre 1 y 60 cuotas mensuales.",
+        ["Installment dates must be between 2000-01-01 and 2100-12-31."] = "Los vencimientos deben estar entre 2000-01-01 y 2100-12-31.",
+        ["The sum of scheduled installments must cover the principal."] = "La suma de las cuotas debe cubrir el capital.",
+        ["Each installment must be positive, have at most two decimals and not exceed 9999999.99."] = "Cada cuota debe ser positiva, tener hasta dos decimales y no superar 9999999.99.",
         ["A valid identifier is required."] = "Se requiere un identificador válido.",
         ["Choose person or company."] = "Selecciona persona o empresa.",
         ["Choose bank or cash."] = "Selecciona cuenta bancaria o efectivo.",

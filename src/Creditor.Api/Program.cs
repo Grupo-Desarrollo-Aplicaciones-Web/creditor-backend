@@ -31,6 +31,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 if (builder.Environment.IsDevelopment())
@@ -174,10 +175,11 @@ builder.Services.AddSwaggerGen(options =>
     options.OperationFilter<SwaggerAuthorizationFilter>();
     options.SchemaFilter<FinancialSchemaFilter>();
     options.SchemaFilter<TreasurySchemaFilter>();
+    options.SchemaFilter<LoanSchemaFilter>();
     options.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "CREDITOR API", Version = "v1",
-        Description = "Business-scoped accounts payable and payment records. Local AV2 increment.",
+        Description = "Business-scoped accounts payable, abonos, agreed monthly loan schedules and manual treasury. MySQL-backed local AV2 increment.",
         Contact = new OpenApiContact { Name = "Miguel Angel Egocheaga Suyo" }
     });
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -201,7 +203,10 @@ app.Use(async (context, next) =>
 });
 if (!(app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))) app.UseHttpsRedirection();
 app.UseSwagger();
-app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "CREDITOR API v1"));
+app.MapScalarApiReference(options => options
+    .WithTitle("CREDITOR API")
+    .WithOpenApiRoutePattern("/swagger/{documentName}/swagger.json")
+    .DisableAgent()).AllowAnonymous();
 app.UseRouting();
 app.UseCors("frontend");
 app.UseAuthentication();

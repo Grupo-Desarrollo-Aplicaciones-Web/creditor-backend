@@ -30,6 +30,7 @@ public sealed class LoansController(LoanService service) : ControllerBase
     [HttpPost]
     [Authorize(Roles = "Owner,FinanceAdmin")]
     [ProducesResponseType(typeof(LoanDetail), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<LoanDetail>> Create(RegisterLoanRequest request, CancellationToken ct)
