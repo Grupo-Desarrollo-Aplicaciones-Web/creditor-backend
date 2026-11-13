@@ -82,7 +82,7 @@ try {
         -RedirectStandardError (Join-Path $logs 'web.error.log')
     Wait-Http $webUrl $web 'Vue' 30
     Write-Output "CREDITOR: $webUrl"
-    Write-Output "Swagger: $apiUrl/swagger"
+    Write-Output "Scalar: $apiUrl/scalar/v1"
     Write-Output "Logs: $logs"
     if ($Check) { return }
 

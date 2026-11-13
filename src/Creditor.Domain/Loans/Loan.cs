@@ -35,7 +35,7 @@ public sealed class Loan
         {
             var amount = amounts[index];
             if (amount <= 0 || amount > Money.MaximumAmount || decimal.Round(amount, 2) != amount)
-                throw Invalid("installments", $"Installment {index + 1} must be positive with at most two decimal places.");
+                throw Invalid("installments", "Each installment must be positive, have at most two decimals and not exceed 9999999.99.");
             _installments.Add(new LoanInstallment(Id, businessId, index + 1, firstDueOn.AddMonths(index),
                 (long)(amount * 100m)));
         }
