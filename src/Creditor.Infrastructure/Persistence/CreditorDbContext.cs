@@ -30,6 +30,39 @@ public sealed partial class CreditorDbContext(DbContextOptions<CreditorDbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
         builder.ApplyConfigurationsFromAssembly(typeof(CreditorDbContext).Assembly);
+        if (Database.IsMySql())
+        {
+            // MySQL does not support filtered indexes. A generated nullable key limits receipts
+            // without preventing a separate voucher for every payment.
+            var attachment = builder.Entity<Creditor.Domain.Attachments.Attachment>();
+            attachment.HasIndex(item => new { item.BusinessId, item.PurchaseId })
+                .IsUnique(false).HasFilter(null).HasDatabaseName("ix_attachments_purchase");
+            attachment.HasIndex(item => item.PaymentId).HasFilter(null);
+            attachment.Property<Guid?>("ReceiptPurchaseId")
+                .HasComputedColumnSql("CASE WHEN `PaymentId` IS NULL THEN `PurchaseId` ELSE NULL END", stored: true);
+            attachment.HasIndex("BusinessId", "ReceiptPurchaseId")
+                .IsUnique().HasDatabaseName("ux_attachments_purchase_receipt");
+            foreach (var entity in builder.Model.GetEntityTypes())
+            {
+                foreach (var check in entity.GetCheckConstraints().ToArray())
+                {
+                    var name = check.ModelName;
+                    var sql = check.Sql.Replace('"', '`').Replace("CAST(`Amount` AS NUMERIC)", "`Amount`");
+                    entity.RemoveCheckConstraint(name);
+                    entity.AddCheckConstraint(name, sql);
+                }
+                foreach (var property in entity.GetProperties())
+                {
+                    if (property.ClrType == typeof(DateTimeOffset))
+                        property.SetValueConverter(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTimeOffset, DateTime>(
+                            value => value.UtcDateTime, value => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc))));
+                    else if (property.ClrType == typeof(DateTimeOffset?))
+                        property.SetValueConverter(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTimeOffset?, DateTime?>(
+                            value => value.HasValue ? value.Value.UtcDateTime : null,
+                            value => value.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Utc)) : null));
+                }
+            }
+        }
         if (Database.IsSqlite())
         {
             foreach (var property in builder.Model.GetEntityTypes().SelectMany(x => x.GetProperties()))

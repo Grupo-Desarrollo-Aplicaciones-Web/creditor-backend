@@ -48,6 +48,8 @@ public sealed class EfTreasuryRepository(CreditorDbContext db) : ITreasuryReposi
     {
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw new ApiException("concurrent_update", 409); }
+        catch (DbUpdateException exception) when (MySqlErrors.IsContention(exception.InnerException))
+        { throw new ApiException("concurrent_update", 409); }
         catch (DbUpdateException exception) when (exception.InnerException is SqliteException { SqliteErrorCode: 5 or 6 })
         { throw new ApiException("concurrent_update", 409); }
         catch (DbUpdateException exception) when (Duplicate(exception) is not null)
@@ -64,6 +66,8 @@ public sealed class EfTreasuryRepository(CreditorDbContext db) : ITreasuryReposi
             if (sqlite.Message.Contains("RequestId", StringComparison.Ordinal)) return "idempotency_conflict";
             if (sqlite.Message.Contains("NormalizedReference", StringComparison.Ordinal)) return "duplicate_movement_reference";
         }
+        if (MySqlErrors.IsDuplicate(exception.InnerException, "ux_treasury_operation_request")) return "idempotency_conflict";
+        if (MySqlErrors.IsDuplicate(exception.InnerException, "ux_treasury_movement_reference")) return "duplicate_movement_reference";
         return null;
     }
 }

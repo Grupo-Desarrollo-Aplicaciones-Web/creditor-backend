@@ -1,47 +1,59 @@
 name: Verify backend
-
 on:
   pull_request:
     branches: [develop, main]
   push:
     branches: [develop, main]
-
 permissions:
   contents: read
-
 jobs:
   test:
     runs-on: ubuntu-latest
     services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ephemeral-ci-only
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping --host=127.0.0.1 --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 20
       postgres:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: migration_runner
           POSTGRES_PASSWORD: ephemeral-ci-only
           POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U migration_runner -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Build, verify the EF model and run unit and API tests
+      - name: Build and exercise API contracts on MySQL
         shell: pwsh
+        env:
+          CREDITOR_TEST_MYSQL: Server=127.0.0.1;Port=3306;User ID=root;Password=ephemeral-ci-only
         run: ./scripts/Verify-Local.ps1
-      - name: Exercise migrations against PostgreSQL
+      - name: Exercise MySQL migrations with synthetic records
+        shell: pwsh
+        env:
+          CREDITOR_MIGRATION_MYSQL: Server=127.0.0.1;Port=3306;User ID=root;Password=ephemeral-ci-only
+        run: ./scripts/Test-MySqlMigrations.ps1
+      - name: Verify preserved PostgreSQL migrations
         shell: pwsh
         env:
           CREDITOR_MIGRATION_POSTGRES: Host=127.0.0.1;Port=5432;Database=postgres;Username=migration_runner;Password=ephemeral-ci-only
         run: ./scripts/Test-PostgresMigrations.ps1
-      - name: Save test results
+      - name: Save test results and schema
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: creditor-backend-tests
-          path: artifacts/test-results/*.trx
+          path: |
+            artifacts/test-results/*.trx
+            artifacts/mysql/schema.sql

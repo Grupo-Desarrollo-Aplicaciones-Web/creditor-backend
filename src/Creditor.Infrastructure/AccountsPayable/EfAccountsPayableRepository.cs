@@ -28,6 +28,8 @@ public sealed class EfAccountsPayableRepository(CreditorDbContext db) : IAccount
     {
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw new ApiException("concurrent_update", 409); }
+        catch (DbUpdateException exception) when (MySqlErrors.IsContention(exception.InnerException))
+        { throw new ApiException("concurrent_update", 409); }
         catch (DbUpdateException exception) when (exception.InnerException is SqliteException { SqliteErrorCode: 5 or 6 })
         { throw new ApiException("concurrent_update", 409); }
         catch (DbUpdateException exception) when (IsDuplicateReference(exception))
@@ -38,6 +40,6 @@ public sealed class EfAccountsPayableRepository(CreditorDbContext db) : IAccount
     {
         PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_purchases_supplier_reference" } => true,
         SqliteException { SqliteExtendedErrorCode: 2067 } sqlite => sqlite.Message.Contains("NormalizedReference", StringComparison.Ordinal),
-        _ => false
+        _ => MySqlErrors.IsDuplicate(exception.InnerException, "ux_purchases_supplier_reference")
     };
 }

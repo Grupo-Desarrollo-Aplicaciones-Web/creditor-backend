@@ -66,10 +66,14 @@ builder.Services.AddDbContext<CreditorDbContext>((services, options) =>
                 throw new InvalidOperationException("SQLite is only supported for local development and tests.");
             options.UseSqlite(connection);
             break;
+        case "MySql":
+            options.UseMySql(connection, new MySqlServerVersion(new Version(8, 4, 0)),
+                mysql => mysql.MigrationsAssembly("Creditor.Migrations.MySql"));
+            break;
         case "Postgres":
             options.UseNpgsql(connection, postgres => postgres.MigrationsAssembly("Creditor.Api"));
             break;
-        default: throw new InvalidOperationException("Database:Provider must be Postgres or Sqlite.");
+        default: throw new InvalidOperationException("Database:Provider must be MySql, Postgres or Sqlite.");
     }
 });
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
@@ -223,7 +227,7 @@ app.MapGet("/health/ready", async (CreditorDbContext db, CancellationToken cance
         _ = await db.TreasuryProjects.AsNoTracking().AnyAsync(cancellationToken);
         _ = await db.Loans.AsNoTracking().AnyAsync(cancellationToken);
         _ = await db.LoanInstallments.AsNoTracking().AnyAsync(cancellationToken);
-        if (db.Database.IsNpgsql() && (await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
+        if (!db.Database.IsSqlite() && (await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
             return Results.StatusCode(503);
         return Results.Ok(new { status = "ready" });
     }

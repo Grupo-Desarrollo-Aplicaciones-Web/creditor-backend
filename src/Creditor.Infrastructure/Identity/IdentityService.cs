@@ -76,7 +76,7 @@ public sealed class IdentityService(
         }
         catch (DbUpdateException exception) when (exception.InnerException is
             PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } or
-            SqliteException { SqliteExtendedErrorCode: 2067 })
+            SqliteException { SqliteExtendedErrorCode: 2067 } || MySqlErrors.IsDuplicate(exception.InnerException))
         {
             throw new ApiException("registration_conflict", 409);
         }
